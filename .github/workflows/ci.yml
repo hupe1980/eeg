@@ -63,7 +63,7 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo install --locked cargo-hack
-      - run: cargo hack check --locked --each-feature --no-dev-deps
+      - run: cargo hack check --each-feature --no-dev-deps  # --no-dev-deps rewrites the lock file; --locked would refuse
 
   site:
     runs-on: ubuntu-latest
