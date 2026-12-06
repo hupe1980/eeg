@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 276c38236a16a9a892b503589989e71cd3d3b0845d8ecf90f2f940008f13a24a # shrinks to plant = Plant { technology: Biomass(Biogas), capacity: Kilowatt(1), commissioned: Date { year: 2025, month: 6, day: 1 }, tender: Some(Tender { bid_date: Date { year: 2025, month: 4, day: 1 }, award_date: Date { year: 2015, month: 6, day: 1 }, value: Price(10) }), value: None, smart_meter: Some(None), threshold: None, opt_in: None, pilot_wind: false, demonstration: false }, prices = [(QuarterHour(1759219200), Price(79228162514264337593543950335)), (QuarterHour(1759222800), Price(0))], cut = 2
+cc 2d9afea7de6a6e0c9b9d8c5403ee7df6484e99fec89443749d8d69ff72a6621c # shrinks to plant = Plant { technology: Solar(Other), capacity: Kilowatt(500), commissioned: Date { year: 2018, month: 6, day: 1 }, tender: None, value: None, smart_meter: Some(None), threshold: None, opt_in: None, pilot_wind: false, demonstration: false }, prices = [(QuarterHour(1759240800), Price(79228162514264337593543950335)), (QuarterHour(1759244400), Price(0))], split = 0
+cc 048af415765b018e97103c632a02d1626a2c78be9c0f3a664e8e8ab17f80dcbf # shrinks to plant = Plant { technology: Solar(Other), capacity: Kilowatt(1), commissioned: Date { year: 2015, month: 6, day: 1 }, tender: None, value: None, smart_meter: Some(None), threshold: None, opt_in: None, pilot_wind: false, demonstration: false }, prices = [(QuarterHour(1759269600), Price(0))], quantities = [2]

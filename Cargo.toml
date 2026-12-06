@@ -1,19 +1,43 @@
 [package]
 name = "eeg"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "The German Renewable Energy Sources Act (EEG) for Rust: support rates, degression and the negative-price rule, cited by paragraph"
+description = "German Renewable Energy Sources Act (EEG) rules for Rust: the § 51 negative-price rule in every version, solar feed-in tariffs and values, the market premium — exact, no_std, each answer cited by paragraph"
 documentation = "https://docs.rs/eeg"
+homepage = "https://hupe1980.github.io/eeg/"
 repository = "https://github.com/hupe1980/eeg"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
-keywords = ["eeg", "energy", "germany", "renewables", "marktpraemie"]
-categories = ["science", "no-std"]
-include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+keywords = ["energy", "solar", "renewables", "negative-prices", "feed-in-tariff"]
+categories = ["science", "no-std", "no-std::no-alloc"]
+include = ["/src", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [dependencies]
+rust_decimal = { version = "1.37", default-features = false }
+serde = { version = "1.0.200", default-features = false, features = ["derive"], optional = true }
+time = { version = "0.3.37", default-features = false, optional = true }
+jiff = { version = "0.2", default-features = false, optional = true }
+
+[features]
+## `Serialize` for every answer, `Deserialize` for the inputs that validate.
+serde = ["dep:serde", "rust_decimal/serde"]
+## Conversions between `QuarterHour`/`Date` and the `time` crate.
+time = ["dep:time"]
+## Conversions between `QuarterHour`/`Date` and the `jiff` crate.
+jiff = ["dep:jiff"]
+
+[dev-dependencies]
+rust_decimal_macros = "1.37"
+proptest = { version = "1.5", default-features = false, features = ["std"] }
+serde_json = "1"
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+
+[lints.clippy]
+float_arithmetic = "deny"

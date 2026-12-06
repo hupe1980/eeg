@@ -6,11 +6,20 @@ all-features = true
 [advisories]
 unmaintained = "all"
 yanked = "deny"
-ignore = []
+ignore = [
+    # time < 0.3.47: stack exhaustion when *parsing* RFC 2822 input. `eeg` enables no time
+    # feature (default-features = false: no `parsing`), and 0.3.47 needs Rust 1.88 > our 1.85.
+    { id = "RUSTSEC-2026-0009", reason = "parsing feature not enabled; fix needs Rust 1.88" },
+]
 
 [licenses]
 # Exactly what the graph needs; a new licence is added deliberately, never by wildcard.
-allow = ["MIT", "Apache-2.0"]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    # unicode-ident, via serde_derive: a build-time proc macro of the optional `serde` feature.
+    "Unicode-3.0",
+]
 confidence-threshold = 0.93
 
 [bans]

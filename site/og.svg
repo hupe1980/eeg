@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#14161a"/>
+  <rect x="80" y="86" width="96" height="96" rx="21" fill="#b45309"/>
+  <circle cx="128" cy="134" r="15" fill="#fff"/>
+  <g stroke="#fff" stroke-width="7" stroke-linecap="round">
+    <path d="M128 99.5v9M128 159.5v9M93.5 134h9M153.5 134h9M103.7 109.7l6.3 6.3M146 152l6.3 6.3M103.7 158.3l6.3-6.3M146 116l6.3-6.3"/>
+  </g>
+  <text x="200" y="160" font-family="Helvetica, Arial, sans-serif" font-size="84" font-weight="700" fill="#fbfbfa">eeg</text>
+  <text x="80" y="300" font-family="Helvetica, Arial, sans-serif" font-size="52" font-weight="700" fill="#fbfbfa">What German law pays a renewable plant</text>
+  <text x="80" y="372" font-family="Helvetica, Arial, sans-serif" font-size="52" font-weight="700" fill="#f59e0b">— in Rust, cited by paragraph</text>
+  <text x="80" y="470" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#a1a1aa">§ 51 negative prices in every version · solar values · market premium</text>
+  <text x="80" y="520" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#a1a1aa">no_std · exact decimals · reproduces the TSOs and the Bundesnetzagentur</text>
+</svg>

@@ -1,0 +1,174 @@
+//! What a reader sees: every error and the citations of the main answers, as text.
+
+use eeg::{Date, Error, Fact, Kilowatt, Plant, Price, QuarterHour, SmartMeter, Solar, Subject, Tender};
+use rust_decimal_macros::dec;
+
+fn d(y: i32, m: u8, day: u8) -> Date {
+    Date::ymd(y, m, day).unwrap()
+}
+
+#[test]
+fn values_cite_their_paragraphs() {
+    let rooftop = Plant::solar(
+        Solar::Building { full_feed_in: false },
+        Kilowatt::new(dec!(9.8)).unwrap(),
+        d(2026, 8, 15),
+    );
+    assert_eq!(
+        rooftop.applicable_value().unwrap().to_string(),
+        "8.10 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023"
+    );
+    assert_eq!(
+        rooftop.feed_in_tariff().unwrap().to_string(),
+        "7.70 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023 · § 21 Abs. 1 Nr. 1 EEG 2023 · § 53 Abs. 1 EEG 2023"
+    );
+    let full = Plant::solar(
+        Solar::Building { full_feed_in: true },
+        Kilowatt::new(dec!(100)).unwrap(),
+        d(2023, 3, 1),
+    );
+    assert_eq!(
+        full.applicable_value().unwrap().to_string(),
+        "11.51 ct/kWh — § 48 Abs. 2 EEG 2023 · § 48 Abs. 2a EEG 2023 · § 23c EEG 2023"
+    );
+    assert_eq!(
+        rooftop.market_premium(Price::ct_per_kwh(dec!(4.508))).unwrap().to_string(),
+        "3.592 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023 · § 23a EEG 2023 · Anlage 1 Nr. 2 EEG 2023"
+    );
+    assert_eq!(
+        rooftop.market_value_basis().unwrap().to_string(),
+        "Jahresmarktwert Solar — Anlage 1 Nr. 2 EEG 2023"
+    );
+}
+
+#[test]
+fn rules_cite_the_paragraph_of_the_day() {
+    let rule = |c, kw| {
+        Plant::solar(Solar::Other, Kilowatt::new(kw).unwrap(), c)
+            .with_smart_meter(SmartMeter::None)
+            .negative_price_rule()
+            .unwrap()
+    };
+    let day = d(2026, 6, 1);
+    let cases = [
+        (d(2012, 1, 1), dec!(750), "§ 24 Abs. 3 Nr. 1 EEG 2014"),
+        (
+            d(2018, 1, 1),
+            dec!(750),
+            "§ 51 Abs. 1 EEG 2021 (F. 31.12.2022) · § 100 Abs. 2 Nr. 13 EEG 2021 · § 100 Abs. 45 EEG 2023",
+        ),
+        (d(2018, 1, 1), dec!(300), "§ 51 Abs. 3 EEG 2017"),
+        (
+            d(2022, 1, 1),
+            dec!(750),
+            "§ 51 Abs. 1 EEG 2021 (F. 31.12.2022) · § 100 Abs. 1 EEG 2023 · § 100 Abs. 45 EEG 2023",
+        ),
+        (d(2022, 1, 1), dec!(300), "§ 51 Abs. 2 EEG 2021 (F. 31.12.2022)"),
+        (
+            d(2024, 1, 1),
+            dec!(750),
+            "§ 51 Abs. 1 EEG 2023 (F. 24.02.2025) · § 100 Abs. 46 EEG 2023 · § 100 Abs. 45 EEG 2023",
+        ),
+        (d(2024, 1, 1), dec!(300), "§ 51 Abs. 2 EEG 2023 (F. 24.02.2025)"),
+        (d(2026, 1, 1), dec!(750), "§ 51 Abs. 1 EEG 2023"),
+        (d(2026, 1, 1), dec!(50), "§ 51 Abs. 2 Nr. 1 EEG 2023"),
+        (d(2026, 1, 1), dec!(1.5), "§ 51 Abs. 2 Nr. 2 EEG 2023"),
+    ];
+    for (c, kw, expected) in cases {
+        assert_eq!(rule(c, kw).basis_on(day).to_string(), expected, "{c} {kw} kW");
+    }
+    assert_eq!(rule(d(2026, 1, 1), dec!(750)).regime().to_string(), "every negative quarter hour");
+}
+
+#[test]
+fn every_error_names_what_to_fix() {
+    let q = QuarterHour::start_of(d(2026, 3, 1)) + 41;
+    let p = eeg::Provision { law: eeg::Law::Eeg2023, fassung: None, para: "§ 51 Abs. 2 Nr. 1" };
+    let cases: [(Error, &str); 14] = [
+        (
+            Error::NoData { subject: Subject::Law, date: d(2027, 1, 2) },
+            "no data for 2027-01-02: the law for plants commissioned from 2027-01-01 (EEG 2023 support ends 2026-12-31; its successor is not promulgated)",
+        ),
+        (
+            Error::NoData { subject: Subject::SolarValue, date: d(2022, 6, 1) },
+            "no data for 2022-06-01: statutory solar values outside commissioning 2023-01-01 – 2026-12-31",
+        ),
+        (
+            Error::NoData { subject: Subject::Tariff, date: d(2015, 6, 1) },
+            "no data for 2015-06-01: feed-in tariffs under EEG 2014 and earlier",
+        ),
+        (
+            Error::MissingFact { fact: Fact::SmartMeter, basis: p },
+            "§ 51 Abs. 2 Nr. 1 EEG 2023 needs a fact not stated: whether and when a smart meter was installed",
+        ),
+        (
+            Error::MissingFact { fact: Fact::ApplicableValue, basis: p },
+            "§ 51 Abs. 2 Nr. 1 EEG 2023 needs a fact not stated: the anzulegender Wert",
+        ),
+        (
+            Error::AwaitsStateAid { basis: p },
+            "§ 51 Abs. 2 Nr. 1 EEG 2023 awaits EU state-aid approval and does not apply yet",
+        ),
+        (Error::NotEntitled { basis: p }, "not entitled under § 51 Abs. 2 Nr. 1 EEG 2023"),
+        (Error::InvalidDate { year: 2025, month: 2, day: 29 }, "not a date in 1900 – 2200: 2025-02-29"),
+        (Error::InvalidCapacity, "capacity must be greater than zero"),
+        (
+            Error::InvalidTime { seconds: 7 },
+            "not a quarter-hour boundary in 1900 – 2200: 7 s since the epoch",
+        ),
+        (Error::Unsorted { index: 3 }, "price series not in order at index 3"),
+        (Error::Duplicate { at: q }, "price series has 2026-03-01 10:15 +01:00 twice"),
+        (Error::Gap { after: q }, "price series has a gap after 2026-03-01 10:15 +01:00"),
+        (
+            Error::Resolution { at: q },
+            "price series changes resolution at 2026-03-01 10:15 +01:00; it may change only at 2025-10-01 00:00 Berlin",
+        ),
+    ];
+    for (e, text) in cases {
+        assert_eq!(e.to_string(), text);
+    }
+    assert_eq!(
+        Error::Misaligned { index: 0 }.to_string(),
+        "hourly price at index 0 does not start on a full hour"
+    );
+    assert_eq!(Error::Overflow.to_string(), "decimal overflow");
+}
+
+#[test]
+fn tendered_values_cite_the_tender() {
+    let tender =
+        Tender { bid_date: d(2024, 6, 1), award_date: d(2024, 8, 1), value: Price::ct_per_kwh(dec!(4.9)) };
+    let plant =
+        Plant::solar(Solar::Other, Kilowatt::new(dec!(5000)).unwrap(), d(2025, 6, 1)).with_tender(tender);
+    assert_eq!(plant.applicable_value().unwrap().to_string(), "4.9 ct/kWh — § 22 EEG 2023");
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn serde_shapes() {
+    let rooftop = Plant::solar(
+        Solar::Building { full_feed_in: false },
+        Kilowatt::new(dec!(9.8)).unwrap(),
+        d(2026, 8, 15),
+    );
+    let json = serde_json::to_string(&rooftop.applicable_value().unwrap()).unwrap();
+    assert_eq!(
+        json,
+        r#"{"value":{"ct_per_kwh":"8.10"},"basis":["§ 48 Abs. 2 EEG 2023 (F. 15.05.2024)","§ 101 Abs. 1 EEG 2023","§ 49 Abs. 1 EEG 2023"]}"#
+    );
+    let p: Price = serde_json::from_str(r#"{"eur_per_mwh":"-5"}"#).unwrap();
+    assert_eq!(p, Price::ct_per_kwh(dec!(-0.5)));
+    assert!(serde_json::from_str::<Price>(r#""-5""#).is_err());
+    // Exact: strings and integers, never a float that has already lost digits.
+    assert!(serde_json::from_str::<Price>(r#"{"ct_per_kwh":0.30000000000000004441}"#).is_err());
+    assert_eq!(
+        serde_json::from_str::<Price>(r#"{"eur_per_mwh":-5}"#).unwrap(),
+        Price::ct_per_kwh(dec!(-0.5))
+    );
+    let long: Price = serde_json::from_str(r#"{"ct_per_kwh":"12345678901.2345678901"}"#).unwrap();
+    assert_eq!(long.as_ct_per_kwh(), dec!(12345678901.2345678901));
+    assert!(serde_json::from_str::<Price>(r#"{"ct_per_kwh":"1","eur_per_mwh":"10"}"#).is_err());
+    assert_eq!(serde_json::from_str::<Date>(r#""2026-08-15""#).unwrap(), d(2026, 8, 15));
+    assert!(serde_json::from_str::<Date>(r#""2026-02-30""#).is_err());
+    assert!(serde_json::from_str::<QuarterHour>("1782856801").is_err());
+}

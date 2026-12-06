@@ -1,0 +1,160 @@
+//! One error type for every fallible call.
+
+use core::fmt;
+
+use crate::{Date, Provision, QuarterHour};
+
+/// Why the crate gives no answer. Every variant names what to fix: the fact to ask for, the
+/// period without data, or the position in the series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// No law or no table this release holds covers the date.
+    NoData {
+        /// What has no data.
+        subject: Subject,
+        /// The date asked about.
+        date: Date,
+    },
+    /// The rule needs a fact about the plant that was not stated.
+    MissingFact {
+        /// The fact to ask for.
+        fact: Fact,
+        /// The provision that needs it.
+        basis: Provision,
+    },
+    /// The provision applies only once the EU approves it under state-aid law, and that
+    /// approval is not recorded.
+    AwaitsStateAid {
+        /// The provision held back.
+        basis: Provision,
+    },
+    /// The law grants this plant no such payment.
+    NotEntitled {
+        /// The provision that limits it.
+        basis: Provision,
+    },
+    /// A date that does not exist, or outside 1900 – 2200.
+    InvalidDate {
+        /// Year as given.
+        year: i32,
+        /// Month as given.
+        month: u8,
+        /// Day as given.
+        day: u8,
+    },
+    /// A capacity of zero or less.
+    InvalidCapacity,
+    /// An instant that is not a quarter-hour boundary in 1900 – 2200.
+    InvalidTime {
+        /// Seconds since the Unix epoch, as given.
+        seconds: i64,
+    },
+    /// A price series entry earlier than the one before it.
+    Unsorted {
+        /// Index of the entry.
+        index: usize,
+    },
+    /// Two price series entries for the same quarter hour.
+    Duplicate {
+        /// The quarter hour.
+        at: QuarterHour,
+    },
+    /// Prices missing after an entry: split the series there.
+    Gap {
+        /// The last entry before the gap.
+        after: QuarterHour,
+    },
+    /// The resolution changes other than at delivery 2025-10-01 00:00 Berlin.
+    Resolution {
+        /// The first entry at the new resolution.
+        at: QuarterHour,
+    },
+    /// An hourly entry that does not start on a full hour.
+    Misaligned {
+        /// Index of the entry.
+        index: usize,
+    },
+    /// A sum or difference beyond the range of a decimal.
+    Overflow,
+}
+
+/// What the crate holds no data for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Subject {
+    /// The law that governs a plant: nothing is promulgated for commissioning from 2027-01-01.
+    Law,
+    /// Statutory solar values: this release covers commissioning 2023-01-01 – 2026-12-31.
+    SolarValue,
+    /// Feed-in tariff and Ausfallvergütung of plants under EEG 2014 and earlier.
+    Tariff,
+}
+
+/// A fact about a plant that a rule may need.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Fact {
+    /// Whether and when a smart meter (intelligentes Messsystem) was installed:
+    /// [`Plant::with_smart_meter`](crate::Plant::with_smart_meter).
+    SmartMeter,
+    /// The anzulegender Wert, where the crate does not compute it (tendered plants, solar above
+    /// 1 MW, every non-solar technology): [`Plant::with_value`](crate::Plant::with_value).
+    ApplicableValue,
+}
+
+impl fmt::Display for Subject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Subject::Law => {
+                "the law for plants commissioned from 2027-01-01 (EEG 2023 support ends 2026-12-31; its successor is not promulgated)"
+            }
+            Subject::SolarValue => {
+                "statutory solar values outside commissioning 2023-01-01 – 2026-12-31"
+            }
+            Subject::Tariff => "feed-in tariffs under EEG 2014 and earlier",
+        })
+    }
+}
+
+impl fmt::Display for Fact {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Fact::SmartMeter => "whether and when a smart meter was installed",
+            Fact::ApplicableValue => "the anzulegender Wert",
+        })
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::NoData { subject, date } => write!(f, "no data for {date}: {subject}"),
+            Error::MissingFact { fact, basis } => write!(f, "{basis} needs a fact not stated: {fact}"),
+            Error::AwaitsStateAid { basis } => {
+                write!(f, "{basis} awaits EU state-aid approval and does not apply yet")
+            }
+            Error::NotEntitled { basis } => write!(f, "not entitled under {basis}"),
+            Error::InvalidDate { year, month, day } => {
+                write!(f, "not a date in 1900 – 2200: {year:04}-{month:02}-{day:02}")
+            }
+            Error::InvalidCapacity => f.write_str("capacity must be greater than zero"),
+            Error::InvalidTime { seconds } => {
+                write!(f, "not a quarter-hour boundary in 1900 – 2200: {seconds} s since the epoch")
+            }
+            Error::Unsorted { index } => write!(f, "price series not in order at index {index}"),
+            Error::Duplicate { at } => write!(f, "price series has {at} twice"),
+            Error::Gap { after } => write!(f, "price series has a gap after {after}"),
+            Error::Resolution { at } => write!(
+                f,
+                "price series changes resolution at {at}; it may change only at 2025-10-01 00:00 Berlin"
+            ),
+            Error::Misaligned { index } => {
+                write!(f, "hourly price at index {index} does not start on a full hour")
+            }
+            Error::Overflow => f.write_str("decimal overflow"),
+        }
+    }
+}
+
+impl core::error::Error for Error {}

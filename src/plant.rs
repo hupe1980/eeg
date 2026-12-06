@@ -1,0 +1,316 @@
+//! The plant: what it is, when it started, how its value was set, and the facts rules ask for.
+
+use core::fmt;
+
+use rust_decimal::Decimal;
+
+use crate::data::*;
+use crate::{Date, Error, Fact, Kilowatt, Law, Price, Subject};
+
+/// The energy source and design of a plant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[doc(alias = "Energieträger")]
+pub enum Technology {
+    /// Solar radiation (§ 48).
+    Solar(Solar),
+    /// Wind on land (§ 46, § 36h).
+    WindOnshore,
+    /// Wind at sea (WindSeeG).
+    WindOffshore,
+    /// Hydropower (§ 40).
+    Hydro,
+    /// Landfill, sewage and mine gas (§ 41).
+    Gas,
+    /// Biomass (§§ 42–44).
+    Biomass(Fuel),
+    /// Geothermal energy (§ 45).
+    Geothermal,
+}
+
+impl Technology {
+    pub(crate) fn is_wind(self) -> bool {
+        matches!(self, Technology::WindOnshore | Technology::WindOffshore)
+    }
+}
+
+/// Where a solar plant is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Solar {
+    /// On, at or in a building or noise barrier (§ 48 Abs. 2). `full_feed_in`: the operator
+    /// told the grid operator before commissioning that all electricity is fed in (§ 48 Abs. 2a).
+    #[doc(alias = "Gebäudeanlage")]
+    Building {
+        /// Volleinspeisung declared under § 48 Abs. 2a.
+        #[doc(alias = "Volleinspeisung")]
+        full_feed_in: bool,
+    },
+    /// Every other solar plant, e.g. ground-mounted (§ 48 Abs. 1).
+    #[doc(alias = "Freiflächenanlage")]
+    Other,
+}
+
+/// The fuel of a biomass plant, as far as a rule distinguishes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Fuel {
+    /// Biogas, not upgraded: subject to § 51b when tendered.
+    Biogas,
+    /// Biomethane (biogas upgraded to natural-gas quality).
+    Biomethane,
+    /// Solid or liquid biomass.
+    Other,
+}
+
+/// A value set in a tender (Ausschreibung).
+///
+/// The three dates decide three things: commissioning and the bid date (Gebotstermin) choose
+/// the law, the award date (Zuschlag) chooses the monthly or annual market value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "Zuschlag")]
+pub struct Tender {
+    /// The Gebotstermin of the round.
+    #[doc(alias = "Gebotstermin")]
+    pub bid_date: Date,
+    /// The date the Zuschlag was granted.
+    pub award_date: Date,
+    /// The awarded value (Zuschlagswert), replacing any statutory value.
+    pub value: Price,
+}
+
+/// Whether a smart meter (intelligentes Messsystem) is installed, as § 51 Abs. 2 Nr. 1 asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "intelligentes Messsystem")]
+pub enum SmartMeter {
+    /// Installed on this date.
+    Installed(Date),
+    /// Not installed.
+    None,
+}
+
+/// The version of the EEG a plant is governed by, derived from its dates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Version {
+    /// Commissioned before 01.08.2014: EEG 2000, 2004, 2009 or 2012.
+    Before2014,
+    /// EEG 2014.
+    Eeg2014,
+    /// EEG 2017.
+    Eeg2017,
+    /// EEG 2021.
+    Eeg2021,
+    /// EEG 2023.
+    Eeg2023,
+}
+
+impl Version {
+    pub(crate) fn law(self) -> Option<Law> {
+        match self {
+            Version::Before2014 => None,
+            Version::Eeg2014 => Some(Law::Eeg2014),
+            Version::Eeg2017 => Some(Law::Eeg2017),
+            Version::Eeg2021 => Some(Law::Eeg2021),
+            Version::Eeg2023 => Some(Law::Eeg2023),
+        }
+    }
+}
+
+impl fmt::Display for Version {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.law() {
+            Some(law) => law.fmt(f),
+            None => f.write_str("EEG before 2014"),
+        }
+    }
+}
+
+/// A plant: technology, installed capacity, commissioning date, and the facts rules ask for.
+///
+/// Built from what every plant has; facts that only some rules need are added with `with_*`,
+/// and [`Plant::missing_facts`] lists the ones its rules will ask for. Nothing has a default:
+/// a rule that needs an unstated fact fails with [`Error::MissingFact`].
+///
+/// ```
+/// use eeg::{Date, Kilowatt, Plant, SmartMeter, Solar};
+/// use rust_decimal_macros::dec;
+///
+/// let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(9.8))?, Date::ymd(2026, 8, 15)?)
+///     .with_smart_meter(SmartMeter::None);
+/// assert_eq!(plant.missing_facts().count(), 0);
+/// # Ok::<(), eeg::Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "Anlage")]
+pub struct Plant {
+    pub(crate) technology: Technology,
+    pub(crate) capacity: Kilowatt,
+    pub(crate) commissioned: Date,
+    pub(crate) tender: Option<Tender>,
+    pub(crate) value: Option<Price>,
+    pub(crate) smart_meter: Option<SmartMeter>,
+    pub(crate) threshold: Option<Kilowatt>,
+    pub(crate) opt_in: Option<Date>,
+    pub(crate) pilot_wind: bool,
+    pub(crate) demonstration: bool,
+}
+
+impl Plant {
+    /// A plant of any technology.
+    pub fn new(technology: Technology, capacity: Kilowatt, commissioned: Date) -> Plant {
+        Plant {
+            technology,
+            capacity,
+            commissioned,
+            tender: None,
+            value: None,
+            smart_meter: None,
+            threshold: None,
+            opt_in: None,
+            pilot_wind: false,
+            demonstration: false,
+        }
+    }
+
+    /// A solar plant.
+    pub fn solar(kind: Solar, capacity: Kilowatt, commissioned: Date) -> Plant {
+        Plant::new(Technology::Solar(kind), capacity, commissioned)
+    }
+
+    /// Its value was set in a tender: the bid date joins commissioning in choosing the law, the
+    /// award date chooses the market value, and the awarded value replaces any table.
+    #[must_use]
+    pub fn with_tender(mut self, tender: Tender) -> Plant {
+        self.tender = Some(tender);
+        self
+    }
+
+    /// The anzulegender Wert, where the crate does not compute it: solar above 1 MW, solar
+    /// commissioned before 2023, and every non-solar technology (whose statutory values blend
+    /// by the annual Bemessungsleistung, known only at settlement). A stated value replaces
+    /// the table.
+    #[must_use]
+    pub fn with_value(mut self, value: Price) -> Plant {
+        self.value = Some(value);
+        self
+    }
+
+    /// Whether and when a smart meter was installed. Asked for plants under the current § 51
+    /// with 2 – 100 kW, which are exempt until the end of the year one is installed.
+    #[must_use]
+    pub fn with_smart_meter(mut self, smart_meter: SmartMeter) -> Plant {
+        self.smart_meter = Some(smart_meter);
+        self
+    }
+
+    /// The capacity that counts when § 24 Abs. 1 groups this plant with earlier ones: the sum
+    /// of this plant and the same kind of plants on the same site (building, plot or premises)
+    /// commissioned within twelve consecutive months. Without it, the plant's own capacity —
+    /// which is the law's default too.
+    ///
+    /// It decides the size exemptions of § 51, the 100 kW limit of the feed-in tariff, the
+    /// 1 MW limit of the statutory solar value, and the bands of that value: this plant takes
+    /// the slice above the earlier plants. Ground-mounted plants are not grouped with building
+    /// plants, nor building plants behind different grid connection points.
+    #[must_use]
+    #[doc(alias = "Anlagenzusammenfassung")]
+    pub fn with_threshold_capacity(mut self, capacity: Kilowatt) -> Plant {
+        self.threshold = Some(capacity);
+        self
+    }
+
+    /// The operator declared the current §§ 51, 51a applicable (§ 100 Abs. 47) on this date.
+    /// The declaration awaits EU state-aid approval: rules then fail with
+    /// [`Error::AwaitsStateAid`] rather than ignore it.
+    #[must_use]
+    pub fn with_opt_in(mut self, declared: Date) -> Plant {
+        self.opt_in = Some(declared);
+        self
+    }
+
+    /// A pilot wind turbine (§ 3 Nr. 37 lit. b EEG, § 3 Nr. 6 WindSeeG): exempt from § 51 before
+    /// the current version.
+    #[must_use]
+    pub fn with_pilot_wind(mut self) -> Plant {
+        self.pilot_wind = true;
+        self
+    }
+
+    /// A demonstration project: exempt from § 24 EEG 2014 for negative prices in 2016.
+    #[must_use]
+    pub fn with_demonstration(mut self) -> Plant {
+        self.demonstration = true;
+        self
+    }
+
+    /// The technology.
+    pub fn technology(&self) -> Technology {
+        self.technology
+    }
+
+    /// The installed capacity.
+    pub fn capacity(&self) -> Kilowatt {
+        self.capacity
+    }
+
+    /// The commissioning date (Inbetriebnahme).
+    #[doc(alias = "Inbetriebnahme")]
+    pub fn commissioned(&self) -> Date {
+        self.commissioned
+    }
+
+    /// The tender, if its value was set in one.
+    pub fn tender(&self) -> Option<Tender> {
+        self.tender
+    }
+
+    /// The capacity that counts for size thresholds.
+    pub(crate) fn threshold_kw(&self) -> Decimal {
+        // The group includes the plant itself, so it is never smaller.
+        self.threshold.map_or(self.capacity, |t| t.max(self.capacity)).get()
+    }
+
+    /// The date the transition provisions test: commissioning, or the bid date if earlier.
+    /// They read "commissioned before X **or** value set with a Gebotstermin before X", so the
+    /// earlier of the two decides (§ 100 Abs. 1 EEG 2021 and EEG 2023, § 100 Abs. 46 EEG 2023).
+    pub(crate) fn key_date(&self) -> Date {
+        match self.tender {
+            Some(t) if t.bid_date < self.commissioned => t.bid_date,
+            _ => self.commissioned,
+        }
+    }
+
+    /// The version of the EEG that governs the plant.
+    ///
+    /// Fails with [`Error::NoData`] for commissioning (and bid) from 2027-01-01: no law for it
+    /// is promulgated.
+    pub fn version(&self) -> Result<Version, Error> {
+        let key = self.key_date();
+        Ok(if key < EEG2014_FROM {
+            Version::Before2014
+        } else if key < EEG2017_FROM {
+            Version::Eeg2014
+        } else if key < EEG2021_FROM {
+            Version::Eeg2017
+        } else if key < EEG2023_FROM {
+            Version::Eeg2021
+        } else if key < NO_LAW_FROM {
+            Version::Eeg2023
+        } else {
+            return Err(Error::NoData { subject: Subject::Law, date: key });
+        })
+    }
+
+    /// The facts this plant's rules will ask for and that are not stated yet, so a form can
+    /// ask for all of them at once.
+    pub fn missing_facts(&self) -> impl Iterator<Item = Fact> {
+        let missing = |r: Result<(), Error>| match r {
+            Err(Error::MissingFact { fact, .. }) => Some(fact),
+            _ => None,
+        };
+        let rule = missing(self.negative_price_rule().map(|_| ()));
+        let value = missing(self.applicable_value().map(|_| ()));
+        rule.into_iter().chain(value)
+    }
+}

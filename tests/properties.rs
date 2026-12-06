@@ -1,0 +1,139 @@
+//! Properties over random input: no panic, more prices only resolve what was undetermined,
+//! windows add up, classification stays linear, and the source has no floating point.
+
+use eeg::rust_decimal::Decimal;
+use eeg::{Date, Fuel, Kilowatt, Plant, Price, QuarterHour, SmartMeter, Solar, Status, Technology, Tender};
+use proptest::prelude::*;
+
+fn plants() -> impl Strategy<Value = Plant> {
+    let commissioned =
+        prop_oneof![Just((2015, 6)), Just((2018, 6)), Just((2022, 6)), Just((2023, 6)), Just((2025, 6)),];
+    (commissioned, 1u32..5000, any::<bool>(), any::<bool>()).prop_map(|((y, m), kw, biogas, meter)| {
+        let date = Date::ymd(y, m, 1).unwrap();
+        let kw = Kilowatt::new(Decimal::from(kw)).unwrap();
+        let plant = if biogas {
+            let tender = Tender {
+                bid_date: Date::ymd(2025, 4, 1).unwrap(),
+                award_date: date,
+                value: Price::ct_per_kwh(Decimal::TEN),
+            };
+            Plant::new(Technology::Biomass(Fuel::Biogas), kw, Date::ymd(2025, 6, 1).unwrap())
+                .with_tender(tender)
+        } else {
+            Plant::solar(Solar::Other, kw, date)
+        };
+        if meter {
+            plant.with_smart_meter(SmartMeter::Installed(Date::ymd(2026, 3, 1).unwrap()))
+        } else {
+            plant.with_smart_meter(SmartMeter::None)
+        }
+    })
+}
+
+fn price() -> impl Strategy<Value = Price> {
+    prop_oneof![
+        8 => (-20i64..20).prop_map(|p| Price::eur_per_mwh(Decimal::from(p))),
+        1 => Just(Price::ct_per_kwh(Decimal::MAX)),
+        1 => Just(Price::ct_per_kwh(Decimal::MIN)),
+        1 => Just(Price::ct_per_kwh(Decimal::new(-1, 28))),
+    ]
+}
+
+/// A valid series: quarter hours from a start around the 2025-10-01 switch, hourly before it
+/// when `hourly`.
+fn series() -> impl Strategy<Value = Vec<(QuarterHour, Price)>> {
+    (-200i64..200, any::<bool>(), prop::collection::vec(price(), 0..300)).prop_map(
+        |(offset_h, hourly, prices)| {
+            let switch = QuarterHour::start_of(Date::ymd(2025, 10, 1).unwrap());
+            let mut q = switch + 4 * offset_h;
+            let mut out = Vec::new();
+            for p in prices {
+                out.push((q, p));
+                q = if hourly && q < switch { q + 4 } else { q.next() };
+            }
+            out
+        },
+    )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(400))]
+
+    #[test]
+    fn nothing_panics(plant in plants(), prices in series(), quantities in prop::collection::vec(any::<i64>(), 0..300)) {
+        let Ok(rule) = plant.negative_price_rule() else { return Ok(()) };
+        let view = rule.apply(&prices).unwrap();
+        let _ = (view.zeroed_quarter_hours(), view.undetermined_quarter_hours(), view.affected_days(), view.runs().count());
+        let q = view.iter().map(|(q, _)| q).zip(quantities.iter().map(|n| if n % 7 == 0 { Decimal::MAX } else { Decimal::from(*n) }));
+        let _ = view.sum_over(q);
+        for (q, p) in &prices { let _ = rule.zeroes(*q, *p); }
+        let _ = (plant.applicable_value(), plant.feed_in_tariff(), plant.fallback_tariff(), plant.market_premium(Price::ct_per_kwh(Decimal::MIN)));
+        let _ = plant.extension(&[(2025, u32::MAX), (2026, u32::MAX)]).map(|e| e.into_value().end_after(Date::ymd(2045, 12, 31).unwrap()));
+    }
+
+    #[test]
+    fn malformed_input_is_an_error_not_a_panic(plant in plants(), raw in prop::collection::vec((-3i64..3, price()), 0..50)) {
+        let Ok(rule) = plant.negative_price_rule() else { return Ok(()) };
+        let mut q = QuarterHour::start_of(Date::ymd(2025, 9, 30).unwrap());
+        let prices: Vec<_> = raw.into_iter().map(|(step, p)| { q = q + step; (q, p) }).collect();
+        let _ = rule.apply(&prices).map(|v| v.zeroed_quarter_hours());
+    }
+
+    #[test]
+    fn more_prices_only_resolve_the_undetermined(plant in plants(), prices in series(), cut in 0usize..300) {
+        let Ok(rule) = plant.negative_price_rule() else { return Ok(()) };
+        let cut = cut.min(prices.len());
+        let short = rule.apply(&prices[..cut]).unwrap();
+        let long = rule.apply(&prices).unwrap();
+        for (q, s) in short.iter() {
+            if s != Status::Undetermined {
+                prop_assert_eq!(long.status(q), Some(s), "{}", q);
+            }
+        }
+    }
+
+    #[test]
+    fn windows_add_up(plant in plants(), prices in series(), split in 0i64..1200) {
+        let Ok(rule) = plant.negative_price_rule() else { return Ok(()) };
+        let view = rule.apply(&prices).unwrap();
+        let Some(&(first, _)) = prices.first() else { return Ok(()) };
+        let mid = first + split;
+        let far = first + 2000;
+        let (a, b) = (view.within(first..mid), view.within(mid..far));
+        prop_assert_eq!(a.zeroed_quarter_hours() + b.zeroed_quarter_hours(), view.zeroed_quarter_hours());
+        prop_assert_eq!(a.quarter_hours() + b.quarter_hours(), view.quarter_hours());
+    }
+}
+
+#[test]
+fn a_year_is_classified_in_linear_time() {
+    // One long negative run is the worst case for an hour-run rule.
+    let start = QuarterHour::start_of(Date::ymd(2026, 1, 1).unwrap());
+    let prices: Vec<_> = (0..35_040)
+        .map(|i| (start + i, Price::eur_per_mwh(Decimal::from(if i % 9000 < 8000 { -1 } else { 1 }))))
+        .collect();
+    let plant = Plant::solar(
+        Solar::Other,
+        Kilowatt::new(Decimal::from(750)).unwrap(),
+        Date::ymd(2023, 6, 1).unwrap(),
+    );
+    let view = plant.negative_price_rule().unwrap().apply(&prices).unwrap();
+    let t = std::time::Instant::now();
+    assert!(view.zeroed_quarter_hours() > 30_000);
+    assert!(t.elapsed().as_millis() < 2_000, "{:?}", t.elapsed());
+}
+
+#[test]
+fn no_floating_point_in_the_source() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for (i, line) in text.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            for word in code.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+                assert!(word != "f32" && word != "f64", "{}:{}: {line}", path.display(), i + 1);
+            }
+        }
+    }
+}

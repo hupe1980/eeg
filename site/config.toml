@@ -1,0 +1,36 @@
+base_url = "https://hupe1980.github.io/eeg"
+title = "eeg"
+description = "The German Renewable Energy Sources Act (EEG) as a Rust library: the § 51 negative-price rule in every version, solar values and feed-in tariffs, the market premium — exact, no_std, every answer cited by paragraph and reproduced against the TSOs' and the Bundesnetzagentur's published figures."
+default_language = "en"
+author = "hupe1980"
+
+compile_sass = false
+build_search_index = false
+generate_feeds = false
+minify_html = true
+
+[link_checker]
+internal_level = "error"
+
+[markdown]
+insert_anchor_links = "right"
+smart_punctuation = false
+bottom_footnotes = true
+
+[markdown.highlighting]
+style = "class"
+light_theme = "ayu-light"
+dark_theme = "ayu-dark"
+
+[extra]
+title_long = "eeg: what German law pays a renewable plant, in Rust"
+msrv = "1.85"
+# The crate version and the date the documentation was last reviewed against the law and the
+# published figures: both appear in the structured data. Update them with each release.
+version = "0.1.0"
+reviewed = "2026-12-06"
+repository = "https://github.com/hupe1980/eeg"
+crate_name = "eeg"
+crates_io = "https://crates.io/crates/eeg"
+docs_rs = "https://docs.rs/eeg"
+license = "MIT OR Apache-2.0"

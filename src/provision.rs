@@ -1,0 +1,190 @@
+//! Where an answer comes from: the provisions of the statute it rests on.
+
+use core::fmt;
+
+use crate::Date;
+
+/// A version of the statute, as enacted and amended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Law {
+    /// EEG 2014 (BGBl. 2014 I S. 1066).
+    Eeg2014,
+    /// EEG 2017.
+    Eeg2017,
+    /// EEG 2021.
+    Eeg2021,
+    /// EEG 2023 (the EEG 2014 statute as amended from 01.01.2023).
+    Eeg2023,
+}
+
+impl fmt::Display for Law {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Law::Eeg2014 => "EEG 2014",
+            Law::Eeg2017 => "EEG 2017",
+            Law::Eeg2021 => "EEG 2021",
+            Law::Eeg2023 => "EEG 2023",
+        })
+    }
+}
+
+/// A provision: paragraph, law and, where it matters, the Fassung (the text as in force on a
+/// date).
+///
+/// `Display` gives the German citation: `§ 51 Abs. 1 EEG 2023 (F. 24.02.2025)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "Norm")]
+pub struct Provision {
+    /// The law.
+    pub law: Law,
+    /// The Fassung, when the provision is applied as in force on that date.
+    pub fassung: Option<Date>,
+    /// The paragraph, e.g. `§ 51 Abs. 1`.
+    pub para: &'static str,
+}
+
+impl Provision {
+    pub(crate) const fn of(law: Law, para: &'static str) -> Provision {
+        Provision { law, fassung: None, para }
+    }
+
+    pub(crate) const fn as_of(law: Law, para: &'static str, fassung: Date) -> Provision {
+        Provision { law, fassung: Some(fassung), para }
+    }
+}
+
+impl fmt::Display for Provision {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.para, self.law)?;
+        if let Some(d) = self.fassung {
+            write!(f, " (F. {:02}.{:02}.{})", d.day(), d.month(), d.year())?;
+        }
+        Ok(())
+    }
+}
+
+const CAPACITY: usize = 8;
+
+/// The provisions an answer rests on, in the order they were applied.
+///
+/// A small inline list, without allocation: [`Basis::iter`] walks it, [`Basis::cites`] tests it;
+/// `Display` joins the citations with ` · `.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Basis {
+    items: [Option<Provision>; CAPACITY],
+    len: u8,
+}
+
+impl Basis {
+    pub(crate) const EMPTY: Basis = Basis { items: [None; CAPACITY], len: 0 };
+
+    pub(crate) fn from_slice(provisions: &[Provision]) -> Basis {
+        let mut b = Basis::EMPTY;
+        for p in provisions {
+            b = b.with(*p);
+        }
+        b
+    }
+
+    /// This basis with one more provision. Beyond the inline capacity the provision is dropped,
+    /// which the crate's own call sites never reach (checked in tests).
+    pub(crate) fn with(mut self, p: Provision) -> Basis {
+        if (self.len as usize) < CAPACITY {
+            self.items[self.len as usize] = Some(p);
+            self.len += 1;
+        }
+        self
+    }
+
+    pub(crate) fn extend(mut self, other: Basis) -> Basis {
+        for p in other.iter() {
+            self = self.with(p);
+        }
+        self
+    }
+
+    /// The provisions, in order.
+    pub fn iter(&self) -> impl Iterator<Item = Provision> + '_ {
+        self.items[..self.len as usize].iter().flatten().copied()
+    }
+
+    /// The number of provisions.
+    pub fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Whether a provision with this paragraph and law is part of the basis.
+    pub fn cites(&self, law: Law, para: &str) -> bool {
+        self.iter().any(|p| p.law == law && p.para == para)
+    }
+}
+
+impl fmt::Debug for Basis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl fmt::Display for Basis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, p) in self.iter().enumerate() {
+            if i > 0 {
+                f.write_str(" · ")?;
+            }
+            write!(f, "{p}")?;
+        }
+        Ok(())
+    }
+}
+
+/// An answer and the provisions it rests on.
+///
+/// ```
+/// # use eeg::{Date, Kilowatt, Plant, Solar};
+/// # use rust_decimal_macros::dec;
+/// let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(9.8))?, Date::ymd(2026, 8, 15)?);
+/// let value = plant.applicable_value()?;
+/// assert_eq!(value.to_string(),
+///     "8.10 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023");
+/// # Ok::<(), eeg::Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "Rechtsgrundlage")]
+pub struct Cited<T> {
+    value: T,
+    basis: Basis,
+}
+
+impl<T> Cited<T> {
+    pub(crate) fn new(value: T, basis: Basis) -> Cited<T> {
+        Cited { value, basis }
+    }
+
+    /// The answer.
+    pub fn value(&self) -> &T {
+        &self.value
+    }
+
+    /// The provisions it rests on.
+    pub fn basis(&self) -> &Basis {
+        &self.basis
+    }
+
+    /// The answer, without its basis.
+    pub fn into_value(self) -> T {
+        self.value
+    }
+}
+
+impl<T: fmt::Display> fmt::Display for Cited<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.value.fmt(f)?;
+        write!(f, " — {}", self.basis)
+    }
+}

@@ -1,0 +1,358 @@
+//! The anzulegender Wert, its deductions and the market premium, against the Bundesnetzagentur's
+//! published rates (`VergSaetzeAug26bisDez26.xlsx`, the full chain from 01.01.2023) and the
+//! worked cases.
+
+use eeg::rust_decimal::Decimal;
+use eeg::{
+    Date, Error, Fact, Kilowatt, Law, Period, Plant, Price, Series, Solar, Subject, Technology, Tender,
+};
+use rust_decimal_macros::dec;
+
+fn d(y: i32, m: u8, day: u8) -> Date {
+    Date::ymd(y, m, day).unwrap()
+}
+
+fn kw(v: Decimal) -> Kilowatt {
+    Kilowatt::new(v).unwrap()
+}
+
+fn ct(v: Decimal) -> Price {
+    Price::ct_per_kwh(v)
+}
+
+/// Bundesnetzagentur, anzulegende Werte, by commissioning period: bands up to 10, 40, 100, 400,
+/// 1000 kW; partial feed-in (plus "other solar"), full feed-in.
+/// Commissioning period (year, month it starts), partial feed-in by band plus other solar, full
+/// feed-in by band.
+type Row = ((i32, u8), [Decimal; 6], [Decimal; 5]);
+
+const PUBLISHED: [Row; 7] = [
+    (
+        (2023, 1),
+        [dec!(8.60), dec!(7.50), dec!(6.20), dec!(6.20), dec!(6.20), dec!(7.00)],
+        [dec!(13.40), dec!(11.30), dec!(11.30), dec!(9.40), dec!(8.10)],
+    ),
+    (
+        (2024, 2),
+        [dec!(8.51), dec!(7.43), dec!(6.14), dec!(6.14), dec!(6.14), dec!(6.93)],
+        [dec!(13.27), dec!(11.19), dec!(11.19), dec!(9.31), dec!(8.02)],
+    ),
+    (
+        (2024, 8),
+        [dec!(8.43), dec!(7.35), dec!(6.08), dec!(6.08), dec!(6.08), dec!(6.86)],
+        [dec!(13.13), dec!(11.08), dec!(11.08), dec!(9.21), dec!(7.94)],
+    ),
+    (
+        (2025, 2),
+        [dec!(8.34), dec!(7.28), dec!(6.02), dec!(6.02), dec!(6.02), dec!(6.79)],
+        [dec!(13.00), dec!(10.96), dec!(10.96), dec!(9.12), dec!(7.86)],
+    ),
+    (
+        (2025, 8),
+        [dec!(8.26), dec!(7.20), dec!(5.96), dec!(5.96), dec!(5.96), dec!(6.72)],
+        [dec!(12.87), dec!(10.85), dec!(10.85), dec!(9.03), dec!(7.78)],
+    ),
+    (
+        (2026, 2),
+        [dec!(8.18), dec!(7.13), dec!(5.90), dec!(5.90), dec!(5.90), dec!(6.66)],
+        [dec!(12.74), dec!(10.75), dec!(10.75), dec!(8.94), dec!(7.70)],
+    ),
+    (
+        (2026, 8),
+        [dec!(8.10), dec!(7.06), dec!(5.84), dec!(5.84), dec!(5.84), dec!(6.59)],
+        [dec!(12.62), dec!(10.64), dec!(10.64), dec!(8.85), dec!(7.63)],
+    ),
+];
+
+/// The value of a band, asked for as a plant that lies wholly in the band's first kilowatt
+/// above the one before — i.e. the band value itself for the first band, and for the others
+/// recovered from the § 23c blend of two plants.
+fn band_value(kind: Solar, band: usize, commissioned: Date) -> Decimal {
+    let upper = [10, 40, 100, 400, 1000][band];
+    let lower = [0, 10, 40, 100, 400][band];
+    let value = |cap: Decimal| {
+        Plant::solar(kind, kw(cap), commissioned).applicable_value().unwrap().into_value().as_ct_per_kwh()
+    };
+    if band == 0 {
+        return value(Decimal::from(upper));
+    }
+    // V(upper)·upper − V(lower)·lower = band value · (upper − lower)
+    let (u, l) = (Decimal::from(upper), Decimal::from(lower));
+    ((value(u) * u - value(l) * l) / (u - l)).round_dp(10).normalize()
+}
+
+#[test]
+fn reproduces_every_published_value() {
+    for ((y, m), partial, full) in PUBLISHED {
+        let last = match (y, m) {
+            (2023, _) => d(2024, 1, 31),
+            (2026, 8) => d(2026, 12, 31),
+            (_, 2) => d(y, 7, 31),
+            _ => d(y + 1, 1, 31),
+        };
+        for day in [d(y, m, 1), d(y, m, 15), last] {
+            for band in 0..5 {
+                assert_eq!(
+                    band_value(Solar::Building { full_feed_in: false }, band, day),
+                    partial[band].normalize(),
+                    "{day} band {band} partial"
+                );
+                assert_eq!(
+                    band_value(Solar::Building { full_feed_in: true }, band, day),
+                    full[band].normalize(),
+                    "{day} band {band} full"
+                );
+            }
+            let other = Plant::solar(Solar::Other, kw(dec!(750)), day).applicable_value().unwrap();
+            assert_eq!(other.value().as_ct_per_kwh(), partial[5], "{day} other");
+        }
+    }
+}
+
+#[test]
+fn every_published_feed_in_tariff() {
+    // The Bundesnetzagentur's table "feste Einspeisevergütung": bands up to 10, 40 and 100 kW of
+    // building plants and other solar up to 100 kW, the value less 0.4 ct/kWh.
+    for ((y, m), partial, full) in PUBLISHED {
+        let day = d(y, m, 1);
+        let fit = |kind, cap| {
+            Plant::solar(kind, kw(cap), day).feed_in_tariff().unwrap().into_value().as_ct_per_kwh()
+        };
+        assert_eq!(fit(Solar::Building { full_feed_in: false }, dec!(10)), partial[0] - dec!(0.4), "{day}");
+        assert_eq!(fit(Solar::Building { full_feed_in: true }, dec!(10)), full[0] - dec!(0.4), "{day}");
+        assert_eq!(fit(Solar::Other, dec!(100)), partial[5] - dec!(0.4), "{day}");
+    }
+}
+
+#[test]
+fn feed_in_tariffs_as_published() {
+    // Bundesnetzagentur, feste Einspeisevergütung, 01.08. – 31.12.2026.
+    let p = |kind, cap| Plant::solar(kind, kw(cap), d(2026, 8, 15)).feed_in_tariff().unwrap().into_value();
+    assert_eq!(p(Solar::Building { full_feed_in: false }, dec!(9.8)), ct(dec!(7.70)));
+    assert_eq!(p(Solar::Building { full_feed_in: true }, dec!(9.8)), ct(dec!(12.22)));
+    assert_eq!(p(Solar::Other, dec!(80)), ct(dec!(6.19)));
+    // 100 kWp partial feed-in: the blended value less 0.4.
+    assert_eq!(p(Solar::Building { full_feed_in: false }, dec!(100)), ct(dec!(6.032)));
+}
+
+#[test]
+fn small_rooftop() {
+    let plant = |full| Plant::solar(Solar::Building { full_feed_in: full }, kw(dec!(9.8)), d(2026, 8, 15));
+    assert_eq!(plant(false).applicable_value().unwrap().into_value(), ct(dec!(8.10)));
+    assert_eq!(plant(false).feed_in_tariff().unwrap().into_value(), ct(dec!(7.70)));
+    assert_eq!(plant(true).applicable_value().unwrap().into_value(), ct(dec!(12.62)));
+    assert_eq!(plant(true).feed_in_tariff().unwrap().into_value(), ct(dec!(12.22)));
+}
+
+#[test]
+fn blend_across_bands() {
+    let v = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(100)), d(2026, 8, 15))
+        .applicable_value()
+        .unwrap();
+    // 10/100 × 8.10 + 30/100 × 7.06 + 60/100 × 5.84, unrounded.
+    assert_eq!(v.value().as_ct_per_kwh(), dec!(6.432));
+    assert!(v.basis().cites(Law::Eeg2023, "§ 23c"));
+    // Not 6.4303 — the Bundesnetzagentur's worked example weights unrounded band values.
+}
+
+#[test]
+fn fallback_tariff() {
+    let plant = Plant::solar(Solar::Building { full_feed_in: true }, kw(dec!(300)), d(2026, 8, 15));
+    // (10 × 12.62 + 30 × 10.64 + 60 × 10.64 + 200 × 8.85) / 300 = 9.51266…; × 0.8 = 7.6101…
+    assert_eq!(plant.fallback_tariff().unwrap().into_value(), ct(dec!(7.61)));
+    assert_eq!(
+        plant.feed_in_tariff(),
+        Err(Error::NotEntitled {
+            basis: eeg::Provision { law: Law::Eeg2023, fassung: None, para: "§ 21 Abs. 1 Nr. 1" }
+        })
+    );
+}
+
+#[test]
+fn no_law_from_2027() {
+    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2027, 1, 2));
+    assert_eq!(plant.applicable_value(), Err(Error::NoData { subject: Subject::Law, date: d(2027, 1, 2) }));
+    assert_eq!(
+        plant.negative_price_rule().unwrap_err(),
+        Error::NoData { subject: Subject::Law, date: d(2027, 1, 2) }
+    );
+}
+
+#[test]
+fn large_solar_needs_its_value() {
+    let plant = Plant::solar(Solar::Other, kw(dec!(2000)), d(2026, 3, 1));
+    assert!(matches!(plant.applicable_value(), Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })));
+    assert_eq!(plant.missing_facts().collect::<Vec<_>>(), [Fact::ApplicableValue]);
+    let stated = plant.with_value(ct(dec!(4.6)));
+    assert_eq!(stated.applicable_value().unwrap().into_value(), ct(dec!(4.6)));
+}
+
+#[test]
+fn solar_before_2023_is_not_tabled() {
+    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2022, 6, 1));
+    assert_eq!(
+        plant.applicable_value(),
+        Err(Error::NoData { subject: Subject::SolarValue, date: d(2022, 6, 1) })
+    );
+}
+
+#[test]
+fn non_solar_values_are_the_callers() {
+    let hydro = Plant::new(Technology::Hydro, kw(dec!(80)), d(2024, 5, 1));
+    assert!(matches!(hydro.applicable_value(), Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })));
+    let hydro = hydro.with_value(ct(dec!(12.0)));
+    // § 53 Abs. 1: 0.2 ct/kWh for hydro.
+    assert_eq!(hydro.feed_in_tariff().unwrap().into_value(), ct(dec!(11.8)));
+}
+
+#[test]
+fn tendered_plants_get_no_feed_in_tariff() {
+    let tender = Tender { bid_date: d(2024, 6, 1), award_date: d(2024, 8, 1), value: ct(dec!(4.9)) };
+    let plant = Plant::solar(Solar::Other, kw(dec!(50)), d(2025, 6, 1)).with_tender(tender);
+    assert_eq!(plant.applicable_value().unwrap().into_value(), ct(dec!(4.9)));
+    assert!(matches!(plant.feed_in_tariff(), Err(Error::NotEntitled { .. })));
+}
+
+#[test]
+fn eeg_2014_tariffs_refused() {
+    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2015, 6, 1))
+        .with_value(ct(dec!(12.56)));
+    assert_eq!(plant.feed_in_tariff(), Err(Error::NoData { subject: Subject::Tariff, date: d(2015, 6, 1) }));
+}
+
+#[test]
+fn opt_in_awaits_state_aid() {
+    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2026, 8, 15))
+        .with_opt_in(d(2026, 12, 1));
+    assert!(matches!(plant.applicable_value(), Err(Error::AwaitsStateAid { .. })));
+}
+
+#[test]
+fn monthly_or_annual() {
+    let basis = |c| Plant::solar(Solar::Other, kw(dec!(500)), c).market_value_basis().unwrap().into_value();
+    assert_eq!(basis(d(2024, 3, 1)).period, Period::Annual);
+    assert_eq!(basis(d(2024, 3, 1)).series, Series::Solar);
+    assert_eq!(basis(d(2022, 3, 1)).period, Period::Monthly);
+}
+
+#[test]
+fn award_before_2023_keeps_the_monthly_value() {
+    let tender = Tender { bid_date: d(2022, 6, 1), award_date: d(2022, 8, 1), value: ct(dec!(5.0)) };
+    let plant = Plant::new(Technology::WindOnshore, kw(dec!(4200)), d(2023, 9, 1)).with_tender(tender);
+    let basis = plant.market_value_basis().unwrap().into_value();
+    assert_eq!((basis.period, basis.series), (Period::Monthly, Series::WindOnshore));
+}
+
+#[test]
+fn premium() {
+    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2026, 8, 15));
+    // JW Solar 2025, published: 4.508 ct/kWh.
+    assert_eq!(plant.market_premium(ct(dec!(4.508))).unwrap().into_value(), ct(dec!(3.592)));
+    assert_eq!(plant.market_premium(ct(dec!(9.00))).unwrap().into_value(), Price::ZERO);
+}
+
+#[test]
+fn versions_by_key_date() {
+    use eeg::Version;
+    let v = |c, bid: Option<Date>| {
+        let p = Plant::solar(Solar::Other, kw(dec!(5000)), c);
+        let p = match bid {
+            Some(b) => p.with_tender(Tender { bid_date: b, award_date: b, value: ct(dec!(5)) }),
+            None => p,
+        };
+        p.version().unwrap()
+    };
+    assert_eq!(v(d(2014, 7, 31), None), Version::Before2014);
+    assert_eq!(v(d(2016, 6, 1), None), Version::Eeg2014);
+    assert_eq!(v(d(2021, 3, 1), Some(d(2020, 6, 1))), Version::Eeg2017);
+    assert_eq!(v(d(2024, 3, 1), Some(d(2022, 6, 1))), Version::Eeg2021);
+    assert_eq!(v(d(2027, 3, 1), Some(d(2026, 6, 1))), Version::Eeg2023);
+}
+
+#[test]
+fn grouped_plants_take_their_slice_of_the_bands() {
+    // Clearingstelle EEG|KWKG, FAQ 24: 10 kWp from July 2024, 12 kWp added in September 2024 on
+    // the same building. The 10 kWp are paid 8.11 ct/kWh, the 12 kWp 6.95 ct/kWh.
+    let building = Solar::Building { full_feed_in: false };
+    let first = Plant::solar(building, kw(dec!(10)), d(2024, 7, 10));
+    assert_eq!(*first.feed_in_tariff().unwrap().value(), ct(dec!(8.11)));
+    let added = Plant::solar(building, kw(dec!(12)), d(2024, 9, 10)).with_threshold_capacity(kw(dec!(22)));
+    let tariff = added.feed_in_tariff().unwrap();
+    assert_eq!(*tariff.value(), ct(dec!(6.95)));
+    assert!(tariff.basis().cites(Law::Eeg2023, "§ 24 Abs. 1"));
+    assert!(!tariff.basis().cites(Law::Eeg2023, "§ 23c"));
+
+    // FAQ 24, second example: 8 kW, then 5 kW in March 2025 — 2 kW in the first band, 3 kW in
+    // the second, at the March 2025 values (8.34 and 7.28).
+    let march = Plant::solar(building, kw(dec!(5)), d(2025, 3, 5)).with_threshold_capacity(kw(dec!(13)));
+    let value = march.applicable_value().unwrap();
+    assert_eq!(*value.value(), ct(dec!(7.704)));
+    assert!(value.basis().cites(Law::Eeg2023, "§ 23c"));
+
+    // Grouped beyond 1 MW, the value comes from a tender.
+    let big = Plant::solar(building, kw(dec!(200)), d(2025, 3, 5)).with_threshold_capacity(kw(dec!(1100)));
+    assert!(matches!(big.applicable_value(), Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })));
+}
+
+/// The tables of the site's "Solar rates" page, generated from the crate. Run with
+/// `EEG_BLESS=1` to rewrite the page after a deliberate change.
+#[test]
+fn the_rates_page_is_what_eeg_computes() {
+    use std::fmt::Write;
+    let periods = [
+        (d(2023, 1, 1), d(2024, 1, 31)),
+        (d(2024, 2, 1), d(2024, 7, 31)),
+        (d(2024, 8, 1), d(2025, 1, 31)),
+        (d(2025, 2, 1), d(2025, 7, 31)),
+        (d(2025, 8, 1), d(2026, 1, 31)),
+        (d(2026, 2, 1), d(2026, 7, 31)),
+        (d(2026, 8, 1), d(2026, 12, 31)),
+    ];
+    // Each band as a plant grouped (§ 24 Abs. 1) so that it lies exactly in that band.
+    let bands = [(10, 0), (30, 40), (60, 100), (300, 400), (600, 1000)];
+    let band = |kind, (cap, group): (i64, i64), day, fit: bool| {
+        let mut plant = Plant::solar(kind, kw(Decimal::from(cap)), day);
+        if group > 0 {
+            plant = plant.with_threshold_capacity(kw(Decimal::from(group)));
+        }
+        let v = if fit { plant.feed_in_tariff() } else { plant.applicable_value() };
+        v.unwrap().into_value().as_ct_per_kwh().round_dp(2).to_string()
+    };
+    let date = |x: Date| format!("{:02}.{:02}.{}", x.day(), x.month(), x.year());
+    let mut out = String::new();
+    out.push_str("\n## Anzulegender Wert\n\n");
+    out.push_str("| Commissioned | Building ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | ≤ 400 kW | ≤ 1 MW | Full feed-in ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | ≤ 400 kW | ≤ 1 MW | Other ≤ 1 MW |\n");
+    out.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    for (from, to) in periods {
+        write!(out, "| {} – {} |", date(from), date(to)).unwrap();
+        for full in [false, true] {
+            for b in bands {
+                write!(out, " {} |", band(Solar::Building { full_feed_in: full }, b, from, false)).unwrap();
+            }
+        }
+        writeln!(out, " {} |", band(Solar::Other, (100, 0), from, false)).unwrap();
+    }
+    out.push_str("\n## Einspeisevergütung (feed-in tariff, up to 100 kW)\n\n");
+    out.push_str("| Commissioned | Building ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | Full feed-in ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | Other ≤ 100 kW |\n");
+    out.push_str("|---|---|---|---|---|---|---|---|\n");
+    for (from, to) in periods {
+        write!(out, "| {} – {} |", date(from), date(to)).unwrap();
+        for full in [false, true] {
+            for b in &bands[..3] {
+                write!(out, " {} |", band(Solar::Building { full_feed_in: full }, *b, from, true)).unwrap();
+            }
+        }
+        writeln!(out, " {} |", band(Solar::Other, (100, 0), from, true)).unwrap();
+    }
+    out.push('\n');
+
+    let path = format!("{}/site/content/docs/solar-rates.md", env!("CARGO_MANIFEST_DIR"));
+    let page = std::fs::read_to_string(&path).unwrap();
+    let (head, rest) = page.split_once("<!-- rates:begin -->").unwrap();
+    let (current, tail) = rest.split_once("<!-- rates:end -->").unwrap();
+    if std::env::var_os("EEG_BLESS").is_some() {
+        std::fs::write(&path, format!("{head}<!-- rates:begin -->{out}<!-- rates:end -->{tail}")).unwrap();
+    } else {
+        assert_eq!(current, out, "the rates page is stale: run EEG_BLESS=1 cargo test --test values");
+    }
+}
