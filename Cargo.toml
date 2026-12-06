@@ -1,0 +1,19 @@
+[package]
+name = "eeg"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.85"
+description = "The German Renewable Energy Sources Act (EEG) for Rust: support rates, degression and the negative-price rule, cited by paragraph"
+documentation = "https://docs.rs/eeg"
+repository = "https://github.com/hupe1980/eeg"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+keywords = ["eeg", "energy", "germany", "renewables", "marktpraemie"]
+categories = ["science", "no-std"]
+include = ["/src", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
