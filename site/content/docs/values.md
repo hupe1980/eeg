@@ -1,7 +1,10 @@
 +++
 title = "Values and premium"
-description = "The EEG 2023 solar anzulegender Wert with the § 49 degression and § 23c band blending, onshore wind awards corrected by the site (§ 36h), the feed-in tariff, the Ausfallvergütung, the Mieterstromzuschlag, and the market premium on the right market value."
+description = "Solar values with degression, onshore wind awards corrected by the site, feed-in tariff, Ausfallvergütung, Mieterstromzuschlag and market premium."
 weight = 40
+
+[extra]
+search_title = "EEG values: solar, onshore wind (§ 36h), Mieterstrom, Marktprämie"
 +++
 
 ## The solar value
@@ -99,8 +102,7 @@ and are refused.
 The series is the technology's (`Solar`, `WindOnshore`, `WindOffshore`), or the plain spot mean
 for every other technology. Under the annual value, monthly instalments are provisional (§ 26
 Abs. 1) and trued up when the annual value is published. A plant commissioned before 2023 that
-claims under § 19 Abs. 3b or 3c moves to the annual value; eeg does not model those options
-yet.
+claims under § 19 Abs. 3b or 3c moves to the annual value; eeg does not model those options.
 
 `market_premium(market_value)` is the value less the market value you pass, never below zero.
 The TSOs publish market values on netztransparenz.de and correct them after publication; which

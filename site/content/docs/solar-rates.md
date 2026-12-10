@@ -1,7 +1,11 @@
 +++
 title = "Solar rates 2023 – 2026"
-description = "Every EEG 2023 solar anzulegender Wert, Einspeisevergütung and Mieterstromzuschlag for plants commissioned from January 2023 to December 2026, by commissioning period, size band and feed-in type — computed by eeg and identical to the Bundesnetzagentur's published values."
+description = "Every EEG solar value, feed-in tariff and Mieterstromzuschlag for plants commissioned from January 2023 to December 2026, in ct/kWh."
 weight = 45
+
+[extra]
+search_title = "EEG solar feed-in tariff tables 2023 – 2026 (Einspeisevergütung)"
+dataset = true
 +++
 
 The statutory values of solar plants up to 1 MW, in ct/kWh, by **commissioning date**. A plant
@@ -71,4 +75,4 @@ Bundesnetzagentur's published values cell for cell.
 § 48 EEG 2023 as in force on 15 May 2024 sets the base values; § 49 Abs. 1 lowers them by 1 % on
 each 1 February and 1 August from 2024, chained unrounded and rounded once to two places. The
 Bundesnetzagentur publishes the result every half year. Plants commissioned from 1 January 2027
-fall under a law that is not promulgated yet; eeg refuses them by name.
+fall under a law that is not promulgated; eeg refuses them by name.

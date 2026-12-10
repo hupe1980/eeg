@@ -1,7 +1,10 @@
 +++
 title = "Glossary"
-description = "The German terms of the EEG in plain English — anzulegender Wert, Marktprämie, Gebotstermin, Fassung, Volllastviertelstunde and more — each with the eeg type or method that handles it."
+description = "German EEG terms in plain English: anzulegender Wert, Marktprämie, Gebotstermin, Gütefaktor, Mieterstromzuschlag and more."
 weight = 15
+
+[extra]
+search_title = "EEG glossary: German renewable energy terms in English"
 
 [[extra.terms]]
 term = "anzulegender Wert"

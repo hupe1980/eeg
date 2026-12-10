@@ -2,6 +2,9 @@
 title = "What the EEG pays"
 description = "The anzulegender Wert, the feed-in tariff and the market premium, why the version of the law depends on the plant, and the three dates that decide it."
 weight = 10
+
+[extra]
+search_title = "How the German EEG pays: feed-in tariff, market premium, versions"
 +++
 
 ## One number, its payments

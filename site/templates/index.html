@@ -23,7 +23,7 @@
       "dateModified": {{ config.extra.reviewed | json_encode | safe }},
       "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
       "url": {{ (config.base_url ~ "/") | json_encode | safe }},
-      "keywords": "EEG, Erneuerbare-Energien-Gesetz, § 51, negative Preise, anzulegender Wert, Marktprämie, Einspeisevergütung, Degression, Solarspitzengesetz, Rust, no_std"
+      "keywords": "EEG, Erneuerbare-Energien-Gesetz, § 51, negative Preise, anzulegender Wert, Marktprämie, Einspeisevergütung, Mieterstromzuschlag, Gütefaktor, Degression, Solarspitzengesetz, Rust, no_std"
     },
     {
       "@type": "FAQPage",
@@ -47,9 +47,8 @@
     <p class="eyebrow">Rust crate · German energy law · MIT or Apache-2.0</p>
     <h1>What German law pays a renewable plant, <span class="accent">cited by paragraph</span></h1>
     <p class="lede">The Erneuerbare-Energien-Gesetz as a Rust library: which quarter hours pay
-      nothing under § 51 in every version, solar values and feed-in tariffs, the market premium.
-      Every answer cites its paragraphs; every rule reproduces the figures the TSOs and the
-      Bundesnetzagentur publish.</p>
+      nothing under § 51, what a kWh of solar or wind is worth, and until when it is paid.
+      Reproduces the figures the TSOs and the Bundesnetzagentur publish.</p>
     <div class="cta">
       <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Get started</a>
       <a class="btn" href="{{ get_url(path='@/docs/negative-prices.md') }}">The § 51 rules</a>
@@ -108,7 +107,7 @@
     <h2 id="why">Built for money that has to be right</h2>
     <div class="grid features">
       <div class="card"><h3>Every version</h3><p>A 2018 plant, a 2023 plant and a 2025 plant fall under different negative-price rules in the same hour. eeg applies each plant's own, by commissioning and bid date.</p></div>
-      <div class="card"><h3>Reproduced, not read</h3><p>Every day-ahead price since January 2025 through every rule, compared slot by slot with the TSOs' published tables: zero differences. Every Bundesnetzagentur solar value 2023 – 2026, exactly.</p></div>
+      <div class="card"><h3>Reproduced, not read</h3><p>Compared slot by slot with the TSOs' tables since January 2025: <a href="{{ get_url(path='@/docs/scoreboard.md') }}">zero differences</a>. Every Bundesnetzagentur solar value 2023 – 2026, exactly.</p></div>
       <div class="card"><h3>Exact</h3><p>Decimals with a unit, never floats; rounding only where the statute rounds. A float mean gets real hours wrong whose mean is exactly zero.</p></div>
       <div class="card"><h3>No defaults</h3><p>A rule that needs a fact you did not state fails naming it. <code>plant.missing_facts()</code> lists them all up front, for a form.</p></div>
       <div class="card"><h3>Never a guess</h3><p>A run of negative hours at the edge of your prices is <em>undetermined</em>, not paid. A plant without a promulgated law is refused by name.</p></div>

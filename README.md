@@ -29,7 +29,7 @@ every Bundesnetzagentur solar value and Mieterstromzuschlag since 2023.
 
 ## Status
 
-Early: 0.2, and the API can change before 1.0. § 51, § 51a, § 51b, the EEG 2023 solar values,
+The API can change before 1.0. § 51, § 51a, § 51b, the EEG 2023 solar values,
 onshore wind awards, the market premium and the support period are implemented; [Coverage and
 verification](https://hupe1980.github.io/eeg/docs/coverage/) lists what each is checked against,
 what is left to the caller and what is refused.

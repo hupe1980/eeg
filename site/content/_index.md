@@ -44,45 +44,49 @@ label = "dependency: rust_decimal. no_std, no allocation"
 
 [[extra.faq]]
 q = "What is the EEG?"
-a = "The Erneuerbare-Energien-Gesetz (Renewable Energy Sources Act) is the German law that pays renewable plants for the electricity they feed in: a fixed feed-in tariff for small plants, a market premium on top of the market price for the others. The amount derives from the plant's anzulegender Wert, which depends on technology, size and commissioning date, and the law's version that applies is chosen by when the plant started."
+a = "The Erneuerbare-Energien-Gesetz (Renewable Energy Sources Act) is the German law that pays renewable plants for electricity: a fixed feed-in tariff for small plants, a market premium on top of the market price for the others. The amount depends on technology, size and commissioning date."
 
 [[extra.faq]]
 q = "What is the feed-in tariff for a solar plant commissioned in 2026?"
-a = "For a rooftop plant with partial feed-in commissioned 1 August – 31 December 2026: 7.70 ct/kWh up to 10 kW, 6.66 ct/kWh for the part from 10 to 40 kW and 5.44 ct/kWh from 40 to 100 kW (Einspeisevergütung, § 53 Abs. 1 EEG). With full feed-in: 12.22 and 10.24 ct/kWh. A plant across bands gets the capacity-weighted mean. The docs list every period since 2023; plant.feed_in_tariff() computes it for any size and date."
+a = "For a rooftop plant with partial feed-in commissioned 1 August – 31 December 2026: 7.70 ct/kWh up to 10 kW, 6.66 ct/kWh for the part from 10 to 40 kW and 5.44 ct/kWh from 40 to 100 kW. With full feed-in: 12.22 ct/kWh up to 10 kW and 10.24 ct/kWh from 10 to 100 kW."
 
 [[extra.faq]]
 q = "Which negative-price rule applies to my plant?"
-a = "It depends on when the plant was commissioned (and, for tendered plants, the bid date): none before 2016; six consecutive negative hours for 2016 – 2020; four hours for 2021 – 2022; for 2023 to 24.02.2025 a threshold set by the calendar year of the price (4 hours in 2023, 3 in 2024 and 2025, 2 in 2026, 1 from 2027); every negative quarter hour from 25.02.2025. Tendered biogas plants since 2025 lose payment at prices of 2 ct/kWh or less. Size exemptions differ per version. plant.negative_price_rule() picks the right one and names its paragraph."
-
-[[extra.faq]]
-q = "Why do hour-based rules use the mean of four quarter hours?"
-a = "Since delivery day 1 October 2025 the day-ahead market trades quarter hours. § 100 Abs. 45 EEG says that a calendar hour counts as negative for the hour-based versions when the arithmetic mean of its quarter-hour prices is negative, and the TSOs settle it that way. eeg computes that mean exactly in decimals: a floating-point mean gets real hours wrong whose mean is exactly zero."
-
-[[extra.faq]]
-q = "What does Undetermined mean?"
-a = "A run of negative hours that reaches the start or end of the prices you passed, and has not yet reached its threshold, could still become long enough. eeg says Undetermined instead of guessing. Pass a day of prices either side of the period you settle, and nothing in it is undetermined."
-
-[[extra.faq]]
-q = "What is the value of a solar plant added to an existing one?"
-a = "If both are on the same building or site and were commissioned within twelve months, § 24 Abs. 1 EEG treats them as one plant for the newer one. Following the Clearingstelle EEG|KWKG, the newer plant takes its slice of the size bands above the earlier capacity, at the values of its own commissioning date: 5 kW added in March 2025 to 8 kW is paid 2 kW in the first band and 3 kW in the second, 7.704 ct/kWh. In eeg, pass the combined capacity with with_threshold_capacity."
+a = "It depends on commissioning, or on the bid date if earlier. Before 2016: none. 2016 – 2020: six negative hours in a row. 2021 – 2022: four. 2023 to 24.02.2025: by the year of the price, three in 2025, two in 2026, one from 2027. From 25.02.2025: every negative quarter hour. Small plants are exempt; the size differs per version."
 
 [[extra.faq]]
 q = "Until when is my plant paid?"
-a = "A plant with a statutory value is paid until 31 December of the twentieth year after its commissioning: commissioned on 1 June 2025, until 31 December 2045. A tendered solar or onshore wind plant is paid for 20 years from commissioning; for onshore wind the 20 years start at the latest 30 months after the award (§ 36i EEG). § 51a adds time for periods zeroed by negative prices. plant.support_end() gives the regular last day and plant.extension() the rest."
+a = "With a statutory value, until 31 December of the twentieth year after commissioning: commissioned on 1 June 2025, until 31 December 2045. Tendered solar and onshore wind plants are paid for 20 years from commissioning. § 51a adds time for periods zeroed by negative prices."
 
 [[extra.faq]]
 q = "What is an onshore wind award worth at my site?"
-a = "The award is for the reference site. § 36h EEG multiplies it by a correction factor that depends on the site quality (Gütefaktor): 1.29 at 70 %, 1.00 at 100 %, 0.79 from 150 %, interpolated in between; below 70 % the factor depends on the version of the law and, since 2023, on whether the site lies in the Südregion. An award of 6.00 ct/kWh is worth 7.35 ct/kWh at a 75 % site."
+a = "The award times a correction factor for the site quality (§ 36h EEG): 1.29 at 70 %, 1.00 at 100 %, 0.79 from 150 %, interpolated in between. An award of 6.00 ct/kWh is worth 7.35 ct/kWh at a 75 % site."
+
+[[extra.faq]]
+q = "How much is the Mieterstromzuschlag in 2026?"
+a = "For building plants commissioned 1 August – 31 December 2026: 2.51 ct/kWh up to 10 kW, 2.33 ct/kWh for the part from 10 to 40 kW and 1.57 ct/kWh above, up to 1 MW. It is paid per kWh delivered to tenants."
+
+[[extra.faq]]
+q = "What is the value of a solar plant added to an existing one?"
+a = "On the same building or site within twelve months, the new plant takes the size bands above the earlier capacity, at the values of its own commissioning date (§ 24 Abs. 1 EEG). 5 kW added in March 2025 to 8 kW is paid 7.704 ct/kWh."
+
+[[extra.faq]]
+q = "Why do hour-based rules use the mean of four quarter hours?"
+a = "Since 1 October 2025 the day-ahead market trades quarter hours. § 100 Abs. 45 EEG counts a calendar hour as negative when the arithmetic mean of its four prices is negative. eeg computes that mean in exact decimals."
+
+[[extra.faq]]
+q = "What does Undetermined mean?"
+a = "A run of negative hours reaches the edge of the prices you passed and could still become long enough to count. Pass a day of prices on either side of the period you settle, and nothing in it is undetermined."
 
 [[extra.faq]]
 q = "Does eeg fetch prices or market values?"
-a = "No. It does no I/O. You pass day-ahead prices (from SMARD, ENTSO-E or your exchange feed) and market values (from netztransparenz.de); eeg tells you what the law makes of them."
+a = "No. You pass day-ahead prices (from SMARD, ENTSO-E or your exchange feed) and market values (from netztransparenz.de)."
 
 [[extra.faq]]
 q = "Can I rely on the numbers?"
-a = "Every rule is tested against published figures: the TSOs' per-slot negative-price tables and the Bundesnetzagentur's rate files. But eeg is not legal advice: the statute, the Bundesnetzagentur and the Clearingstelle EEG|KWKG decide. Where they disagree, the documentation names the reading eeg follows."
+a = "Every rule is tested against the figures the TSOs and the Bundesnetzagentur publish. It is not legal advice: the statute, the Bundesnetzagentur and the Clearingstelle EEG|KWKG decide."
 
 [[extra.faq]]
 q = "What about plants commissioned from 2027?"
-a = "EEG 2023 support for new plants ends on 31 December 2026 and its successor is not promulgated. eeg refuses such plants with Error::NoData naming the date, rather than extrapolating."
+a = "eeg refuses them with Error::NoData: EEG 2023 support for new plants ends on 31 December 2026 and no successor is promulgated."
 +++

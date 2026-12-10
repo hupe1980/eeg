@@ -1,7 +1,10 @@
 +++
 title = "Negative prices: § 51"
-description = "Every version of the § 51 negative-price rule still in force, § 51b for biogas, how calendar hours are judged from quarter-hour prices, undetermined runs, settlement windows, the end of support and its § 51a extension."
+description = "Which negative-price rule of § 51 EEG applies to a plant, how hours are judged from quarter-hour prices, and how § 51a extends support."
 weight = 30
+
+[extra]
+search_title = "§ 51 EEG negative prices: 6, 4, 3, 2 hours or every quarter hour"
 +++
 
 ## Which rule

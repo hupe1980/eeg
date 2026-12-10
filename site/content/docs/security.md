@@ -1,6 +1,6 @@
 +++
 title = "Security and correctness"
-description = "The threats to a payment rule library — defaults, guesses, inexact arithmetic, malformed series, wrong tables, dependencies — and how eeg answers each."
+description = "The threats to a payment rule library, from silent defaults to wrong tables, and how eeg answers each."
 weight = 70
 +++
 
@@ -21,7 +21,7 @@ will check.
 | Crafted input | no panics on any input (property-tested with extreme decimals), no allocation, linear time; overflow is an error |
 | An unattributable answer | every answer carries its provisions; their text is snapshot-tested |
 | A wrong table | every rate reproduces the Bundesnetzagentur's file; every § 51 version reproduces the TSOs' tables, published as a [scoreboard](@/docs/scoreboard.md) a test keeps true |
-| A manipulated or broken download of those tables | `just refresh` checks every cell and refuses to lose a published day before it replaces a file; it runs by hand and its diff is reviewed |
+| A broken download of those tables | the refresh checks every cell and refuses to lose a day; a person reviews its diff |
 | A compromised dependency | one runtime dependency; `cargo deny` in CI; releases only by trusted publishing from CI |
 
 ## Not legal advice

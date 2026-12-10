@@ -1,7 +1,10 @@
 +++
 title = "Getting started"
-description = "Install eeg and compute a value, a feed-in tariff, a market premium and the zeroed quarter hours of a month, with one complete program per role."
+description = "Install eeg and compute a solar value, a feed-in tariff, a market premium, the zeroed quarter hours of a month or the last day of support."
 weight = 20
+
+[extra]
+search_title = "Getting started: EEG payments in Rust"
 +++
 
 ## Install

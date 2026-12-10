@@ -1,6 +1,6 @@
 +++
 title = "Coverage and verification"
-description = "Which EEG rules eeg computes, how each is verified against published figures, what it leaves to the caller, and the readings it follows where the authorities disagree."
+description = "Which EEG rules eeg computes, what each is verified against, what it leaves to the caller, and the readings it follows."
 weight = 60
 +++
 

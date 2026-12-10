@@ -1,14 +1,18 @@
 +++
 title = "Scoreboard"
-description = "eeg against the German transmission system operators: every quarter hour of every published § 51 EEG table since January 2025, by version and by month, with the number that differ."
+description = "How many quarter hours each version of § 51 EEG zeroes per month since January 2025, compared slot by slot with the German TSOs."
 weight = 48
+
+[extra]
+search_title = "Negative electricity prices in Germany by month: § 51 EEG"
+dataset = true
 +++
 
 The four transmission system operators (TSOs) publish, for each version of § 51, the hours and
 quarter hours in which the value falls to zero ("Negativer Spotmarktpreis" on
 [netztransparenz.de](https://www.netztransparenz.de)). eeg computes the same from the day-ahead
-prices on [SMARD.de](https://www.smard.de). This page is the comparison, slot by slot; a test
-fails the build if eeg computes anything other than what it says.
+prices on [SMARD.de](https://www.smard.de). This page compares
+the two, quarter hour by quarter hour. It is generated, and a test fails if it is not what eeg computes.
 
 ## How to read it
 
@@ -61,10 +65,9 @@ fails the build if eeg computes anything other than what it says.
 
 <!-- scoreboard:end -->
 
-## Where it comes from
+## Check it yourself
 
-The comparison is refreshed by hand after the TSOs publish a month: `just refresh` downloads both
-sources, checks them, rebuilds the fixtures in `tests/data/` and rewrites this page. Run it in a
-clone of the repository to check the result yourself.
+`just refresh` in a clone of the repository downloads both sources, checks them and rewrites this
+page.
 
 Prices: Bundesnetzagentur | SMARD.de, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -10,7 +10,7 @@
 {%- set_global page_title = config.extra.title_long -%}
 {%- set_global page_description = config.description -%}
 {%- set_global page_url = config.base_url ~ "/" -%}
-{%- if page %}{% set_global page_title = page.title ~ " · " ~ config.title %}{% set_global page_description = page.description | default(value=config.description) %}{% set_global page_url = page.permalink %}{% endif -%}
+{%- if page %}{% set_global page_title = page.extra.search_title | default(value=page.title) ~ " · " ~ config.title %}{% set_global page_description = page.description | default(value=config.description) %}{% set_global page_url = page.permalink %}{% endif -%}
 {%- if section and section.path != "/" %}{% set_global page_title = section.title ~ " · " ~ config.title %}{% set_global page_description = section.description | default(value=config.description) %}{% set_global page_url = section.permalink %}{% endif %}
 
 <title>{% block title %}{{ page_title }}{% endblock %}</title>

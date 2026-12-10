@@ -45,7 +45,7 @@ for fact in plant.missing_facts() {
 |---|---|---|
 | `NoData { subject, date }` | no law or table covers the date: commissioning from 2027, solar values before 2023, EEG 2014 tariffs, the end of support of tendered biomass | state the value yourself where possible |
 | `MissingFact { fact, basis }` | a rule needs an unstated fact | ask for it |
-| `AwaitsStateAid { basis }` | the provision awaits EU approval (the § 100 Abs. 47 opt-in) | wait for the approval and a new release |
+| `AwaitsStateAid { basis }` | the provision awaits EU approval (the § 100 Abs. 47 opt-in) | the declaration has no effect before the approval |
 | `NotEntitled { basis }` | the law grants no such payment (feed-in tariff above 100 kW or for tendered plants, Ausfallvergütung up to 100 kW, Mieterstromzuschlag with full feed-in) | use another payment |
 | `Gap`, `Duplicate`, `Unsorted`, `Misaligned`, `Resolution` | the price series is malformed at the named position | split or fix the series there |
 | `InvalidDate`, `InvalidDateText`, `InvalidCapacity`, `InvalidTime` | an input is not a value | fix the input |
