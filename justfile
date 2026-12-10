@@ -29,6 +29,8 @@ lint:
     cargo fmt --all -- --check
     cargo clippy --all-targets --all-features
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+    # As docs.rs builds it, with its nightly-only features.
+    RUSTC_BOOTSTRAP=1 RUSTDOCFLAGS="-D warnings --cfg docsrs" cargo doc --no-deps --all-features --target-dir target/docsrs
 
 fmt:
     cargo fmt --all

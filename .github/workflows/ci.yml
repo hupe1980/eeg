@@ -26,6 +26,11 @@ jobs:
       - run: cargo doc --locked --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
+      - name: documentation as docs.rs builds it
+        run: cargo doc --locked --no-deps --all-features --target-dir target/docsrs
+        env:
+          RUSTC_BOOTSTRAP: '1'
+          RUSTDOCFLAGS: -D warnings --cfg docsrs
       - name: no floating point in the library
         run: "! grep -rnwE 'f32|f64' src/"
       - name: examples

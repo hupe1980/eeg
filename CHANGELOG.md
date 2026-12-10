@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (2026-12-10)
+
+- The documentation builds on docs.rs.
+
 ## 0.2.0 (2026-12-10)
 
 **Fixed: three wrong answers**
