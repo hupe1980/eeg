@@ -73,7 +73,8 @@ struct Version {
     minutes: i64,
 }
 
-fn versions() -> [Version; 6] {
+/// Those with published days.
+fn versions() -> Vec<Version> {
     let rooftop = |kw: Decimal, commissioned: &str| {
         let kw = Kilowatt::new(kw).unwrap();
         Plant::solar(Solar::Building { full_feed_in: false }, kw, date(commissioned))
@@ -86,14 +87,17 @@ fn versions() -> [Version; 6] {
                 value: Price::ct_per_kwh(dec!(19.5)),
             });
     let v = |name, table, plant, file, minutes| Version { name, table, plant, file, minutes };
-    [
+    let mut versions = vec![
         v("Six hours", "6 Stunden", rooftop(dec!(600), "2018-05-01"), "nt_h_6h.txt", 60),
         v("Four hours", "4 Stunden", rooftop(dec!(600), "2022-05-01"), "nt_h_4h.txt", 60),
         v("Yearly, 2025: three hours", "3 Stunden", rooftop(dec!(750), "2023-06-01"), "nt_h_3h.txt", 60),
         v("Yearly, 2026: two hours", "2 Stunden", rooftop(dec!(750), "2023-06-01"), "nt_h_2h.txt", 60),
+        v("Yearly, from 2027: one hour", "1 Stunde", rooftop(dec!(750), "2023-06-01"), "nt_h_1h.txt", 60),
         v("Every quarter hour", "1 Viertelstunde", rooftop(dec!(500), "2025-06-01"), "nt_qh_logic0.txt", 15),
         v("Two cents, § 51b", "2ct Logik", biogas, "nt_qh_logic1.txt", 15),
-    ]
+    ];
+    versions.retain(|v| lines(v.file).next().is_some());
+    versions
 }
 
 /// Quarter hours of one table, or of one month of it.
@@ -190,7 +194,9 @@ fn the_scoreboard_page_is_what_eeg_computes() {
     for v in versions() {
         write!(out, " {} |", v.name).unwrap();
     }
-    out.push_str("\n|---|---:|---:|---:|---:|---:|---:|\n");
+    out.push_str("\n|---|");
+    out.push_str(&"---:|".repeat(scores.len()));
+    out.push('\n');
     let mut months: Vec<_> = scores.iter().flat_map(|s| s.keys().copied()).collect();
     months.sort_unstable();
     months.dedup();

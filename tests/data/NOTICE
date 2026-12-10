@@ -10,8 +10,8 @@ prices.csv
 
 nt_*.txt
   Per-slot tables "Negativer Spotmarktpreis – Übersichtstabellen" of the German transmission
-  system operators, https://www.netztransparenz.de, retrieved 2026-12-10: for each hour (2, 3,
-  4, 6 hours) or quarter hour (15 minutes; "2ct Logik") whether the § 51 version in question
+  system operators, https://www.netztransparenz.de, retrieved 2026-12-10: for each hour (1, 2,
+  3, 4, 6 hours) or quarter hour (15 minutes; "2ct Logik") whether the § 51 version in question
   pays ("Ja") or not ("Nein"). Reformatted to one line per Berlin calendar day. Used as a test
   oracle only.
 

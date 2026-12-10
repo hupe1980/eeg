@@ -34,7 +34,8 @@ just lint        # fmt, clippy, rustdoc, warnings denied
 just no-std      # thumbv7em and wasm32 builds
 just no-floats   # no f32/f64 in src/
 just examples    # run the examples
-just refresh     # download new TSO tables and prices, rewrite the scoreboard (by hand, no cron)
+just refresh     # download new TSO tables and prices, rewrite the scoreboard
+                 # (refresh.yml does it monthly and proposes the result)
 just site        # the documentation site, with live reload
 ```
 

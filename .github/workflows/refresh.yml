@@ -1,0 +1,53 @@
+# Once a month, after the TSOs have published the previous one: download their § 51 tables and the
+# prices, replay them, and propose the new fixtures and scoreboard.
+#
+# Never touches `main`. A mismatch or a malformed download fails the run. New months go to the
+# branch `scoreboard` with an issue that links it; a person opens the pull request, so CI runs on it.
+name: Refresh
+
+on:
+  schedule:
+    - cron: '23 6 12 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -I tests/data/refresh.py
+      - name: replay and rewrite the scoreboard
+        run: cargo test --locked --all-features --test tso_replay
+        env:
+          EEG_BLESS: '1'
+      - name: propose new months
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- 'tests/data/nt_*.txt'; then
+            echo "The TSOs have published nothing new."
+            exit 0
+          fi
+          git diff --stat
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "Refresh the TSO tables, prices and scoreboard" -- tests/data site/content/docs/scoreboard.md
+          gh auth setup-git
+          git push --force origin HEAD:refs/heads/scoreboard
+          title="Scoreboard: new TSO tables"
+          if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
+            gh issue create --title "$title" --body "Every published quarter hour is reproduced. Review and open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/scoreboard?expand=1"
+          fi

@@ -38,8 +38,9 @@ TSO = (
     "https://www.netztransparenz.de/DesktopModules/LotesNetztransparenz/"
     "ErneuerbareEnergienGesetz/Marktpraemie/Marktwerte/CsvDownload.ashx?request="
 )
-# name: (slot minutes, hours in a row, logic). The one-hour table of 2027 joins when it has days.
+# name: (slot minutes, hours in a row, logic)
 TABLES = {
+    "h_1h": (60, 1, 0),
     "h_2h": (60, 2, 0),
     "h_3h": (60, 3, 0),
     "h_4h": (60, 4, 0),
@@ -47,6 +48,9 @@ TABLES = {
     "qh_logic0": (15, 1, 0),
     "qh_logic1": (15, 1, 1),
 }
+# The yearly rule needs one hour from 2027; the TSOs also publish that table for earlier days, to
+# which no plant's rule applies it.
+FIRST_DAY = {"h_1h": date(2027, 1, 1)}
 PRICES_HEAD = (
     "# Day-ahead DE-LU, EUR/MWh, per quarter hour from 00:00 Berlin.\n"
     "# Source: Bundesnetzagentur | SMARD.de, CC BY 4.0. See NOTICE.\n"
@@ -132,7 +136,7 @@ def table(name):
         rows[day] = "".join("N" if w == "Nein" else "J" for w in words)
         previous = day
     stop_if(not rows, f"{name}: no days")
-    return rows
+    return {day: row for day, row in rows.items() if day >= FIRST_DAY.get(name, day)}
 
 
 def compare(file, new):
@@ -143,6 +147,9 @@ def compare(file, new):
     lost = sorted(set(old) - set(new))
     stop_if(lost, f"{file}: {len(lost)} days lost, first {lost[0] if lost else ''}")
     changed = [str(day) for day in old if old[day] != new[day]]
+    if not new:
+        print(f"{file}: no days that apply")
+        return
     print(f"{file}: {min(new)} to {max(new)}, {len(new) - len(old)} days added, {len(changed)} changed", *changed[:10])
 
 

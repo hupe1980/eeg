@@ -61,8 +61,8 @@ deny:
 msrv:
     cargo +1.85 build --lib --all-features
 
-# The TSOs' tables and the prices up to today, and the scoreboard page from them. By hand, once
-# the TSOs have published a month; review the diff.
+# The TSOs' tables and the prices up to today, and the scoreboard page from them.
+# refresh.yml does the same every month and proposes the result.
 refresh:
     python3 -I tests/data/refresh.py
     EEG_BLESS=1 cargo test --all-features --test tso_replay
