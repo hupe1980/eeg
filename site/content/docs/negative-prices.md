@@ -1,6 +1,6 @@
 +++
 title = "Negative prices: § 51"
-description = "Every version of the § 51 negative-price rule still in force, § 51b for biogas, how calendar hours are judged from quarter-hour prices, undetermined runs, settlement windows and the § 51a extension."
+description = "Every version of the § 51 negative-price rule still in force, § 51b for biogas, how calendar hours are judged from quarter-hour prices, undetermined runs, settlement windows, the end of support and its § 51a extension."
 weight = 30
 +++
 
@@ -26,7 +26,20 @@ plant of 2023 faces the two-hour rule in 2026. The TSOs settle it this way. A ru
 Year takes the threshold of the year it starts in.
 
 `rule.basis_on(day)` cites the provisions that decide a day — for the six-hour rule, EEG 2014
-in 2016, EEG 2017 to 2020, EEG 2021 after — or the exemption that applies that day.
+in 2016, EEG 2017 to 2020, EEG 2021 after — or the exemption that applies that day, which
+`rule.exemption_on(day)` returns on its own.
+
+### The regime without a plant
+
+To classify prices once and apply the exemptions yourself, e.g. for many groups of plants, take
+the rule of a regime alone. It has the same methods and looks at no exemption:
+
+```rust
+let rule = Regime::YearlyHours.rule_without_exemptions();
+rule.granularity_on(Date::ymd(2025, 12, 31)?); // HourRuns { hours: 3 }
+rule.granularity_on(Date::ymd(2026, 1, 1)?);   // HourRuns { hours: 2 }
+let view = rule.apply(&prices)?;               // zeroed for every plant that is not exempt
+```
 
 ## Calendar hours from quarter hours
 
@@ -71,10 +84,24 @@ Settle a month by passing it with a day either side:
 | `runs()` | the zeroed and undetermined stretches |
 | `sum_over(quantities)` | Σ of a per-quarter-hour quantity over zeroed quarter hours |
 
-## § 51a: the extension
+## When support ends: § 25 and § 51a
 
-`plant.extension(&[(year, zeroed_quarter_hours), …])` returns how much longer the plant is paid;
-`view.within_year(year).zeroed_quarter_hours()` gives each count:
+`plant.support_end()` gives the last day of regular support:
+
+| Plant | Paid until |
+|---|---|
+| statutory value | 31 December of the twentieth year after commissioning |
+| tendered solar, tendered onshore wind | the same date 20 years after commissioning |
+| tendered onshore wind commissioned more than 30 months after the award | the same date 20 years after those 30 months (§ 36i) |
+
+`plant.extension(&[(year, zeroed_quarter_hours), …])` returns how much longer it is paid for the
+time § 51 zeroed, and `extension.end_after(regular_end)` the last day of all:
+
+```rust
+let regular = plant.support_end()?.into_value();      // 2045-12-31
+let zeroed = view.within_year(2026).zeroed_quarter_hours();
+let last = plant.extension(&[(2026, zeroed)])?.into_value().end_after(regular);
+```
 
 | Version | Who | Extension |
 |---|---|---|
@@ -82,9 +109,8 @@ Settle a month by passing it with a day either side:
 | `EveryQuarterHour` | every plant | the zeroed quarter hours, rounded up to whole days |
 | `EveryQuarterHour`, solar | solar | half the quarter hours as Volllastviertelstunden, used up month by month (87 in January … 508 in June … 73 in December); support ends at the end of the month of the last one |
 
-Years outside the support period — the commissioning year to the twentieth after it — are
+The commissioning year and the 19 calendar years after it count (§ 51a Abs. 1); other years are
 ignored.
-`extension.end_after(regular_end)` gives the last day of support.
 
 The count must be the plant's own. For deliveries until 30 September 2025, each zeroed hour counts
 as four quarter hours. The TSOs' published count for 2025 starts on 1 October 2025.

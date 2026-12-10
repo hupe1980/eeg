@@ -28,8 +28,8 @@ let plant = Plant::solar(
 ```
 
 Other technologies use `Plant::new(Technology::WindOnshore, …)`. Facts only some rules need
-are added with `with_*`: a tender (`with_tender`), a smart meter (`with_smart_meter`), the
-capacity that counts for thresholds when neighbouring plants are grouped
+are added with `with_*`: a tender (`with_tender`), the site quality of an onshore wind plant
+(`with_site_quality`), a smart meter (`with_smart_meter`), the capacity that counts for thresholds when neighbouring plants are grouped
 (`with_threshold_capacity`). `plant.missing_facts()` lists what its rules will ask for.
 
 ## Installer: what it earns
@@ -83,12 +83,24 @@ Pass a day of prices on either side of the month: runs across its boundaries are
 their full length. See the
 [`settle_month` example](https://github.com/hupe1980/eeg/blob/main/examples/settle_month.rs).
 
-## Prices
+## Wind farm: the award at the site, and the last day
+
+```rust
+let turbine = turbine.with_site_quality(SiteQuality::percent(dec!(75), Region::Other)?);
+turbine.applicable_value()?;   // the award × the § 36h correction factor
+turbine.support_end()?;        // the last day of regular support
+```
+
+See the [`support_end` example](https://github.com/hupe1980/eeg/blob/main/examples/support_end.rs).
+
+## Prices and dates
 
 Build prices with their unit — `Price::eur_per_mwh(dec!(-5.2))` or `Price::ct_per_kwh(…)` — and
 quarter hours from UTC seconds (`QuarterHour::from_unix_seconds`) or from a Berlin day
 (`QuarterHour::start_of(date) + n`). With the `time` or `jiff` feature, convert from their
 timestamps with `try_into()`.
+
+Dates come from `Date::ymd(2026, 8, 15)` or text: `"2026-08-15".parse::<Date>()`.
 
 Use **quarter-hour** prices for deliveries from 1 October 2025. SMARD's hourly series after that
 date is a rounded mean and can have the wrong sign.

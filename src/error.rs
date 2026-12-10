@@ -43,6 +43,10 @@ pub enum Error {
         /// Day as given.
         day: u8,
     },
+    /// Text that is not a date written `YYYY-MM-DD`.
+    InvalidDateText,
+    /// A site quality of 2 % or less: percent is asked for, and 0.75 is a ratio.
+    InvalidSiteQuality,
     /// A capacity of zero or less.
     InvalidCapacity,
     /// An instant that is not a quarter-hour boundary in 1900 – 2200.
@@ -89,6 +93,11 @@ pub enum Subject {
     SolarValue,
     /// Feed-in tariff and Ausfallvergütung of plants under EEG 2014 and earlier.
     Tariff,
+    /// The end of support of plants commissioned before 2014-08-01, and of tendered plants
+    /// other than solar and onshore wind from EEG 2017 on.
+    SupportPeriod,
+    /// The § 36h correction of onshore wind awards under a law before EEG 2017.
+    WindCorrection,
 }
 
 /// A fact about a plant that a rule may need.
@@ -101,6 +110,9 @@ pub enum Fact {
     /// The anzulegender Wert, where the crate does not compute it (tendered plants, solar above
     /// 1 MW, every non-solar technology): [`Plant::with_value`](crate::Plant::with_value).
     ApplicableValue,
+    /// The site quality (Gütefaktor) of a tendered onshore wind plant:
+    /// [`Plant::with_site_quality`](crate::Plant::with_site_quality).
+    SiteQuality,
 }
 
 impl fmt::Display for Subject {
@@ -113,6 +125,10 @@ impl fmt::Display for Subject {
                 "statutory solar values outside commissioning 2023-01-01 – 2026-12-31"
             }
             Subject::Tariff => "feed-in tariffs under EEG 2014 and earlier",
+            Subject::SupportPeriod => {
+                "the end of support before EEG 2014, or of tendered plants other than solar and onshore wind from EEG 2017"
+            }
+            Subject::WindCorrection => "the correction factor of onshore wind awards before EEG 2017",
         })
     }
 }
@@ -122,6 +138,7 @@ impl fmt::Display for Fact {
         f.write_str(match self {
             Fact::SmartMeter => "whether and when a smart meter was installed",
             Fact::ApplicableValue => "the anzulegender Wert",
+            Fact::SiteQuality => "the site quality (Gütefaktor)",
         })
     }
 }
@@ -138,6 +155,10 @@ impl fmt::Display for Error {
             Error::InvalidDate { year, month, day } => {
                 write!(f, "not a date in 1900 – 2200: {year:04}-{month:02}-{day:02}")
             }
+            Error::InvalidDateText => f.write_str("not a date written YYYY-MM-DD"),
+            Error::InvalidSiteQuality => f.write_str(
+                "site quality must be above 2 %: give percent of the reference yield, 75 not 0.75",
+            ),
             Error::InvalidCapacity => f.write_str("capacity must be greater than zero"),
             Error::InvalidTime { seconds } => {
                 write!(f, "not a quarter-hour boundary in 1900 – 2200: {seconds} s since the epoch")

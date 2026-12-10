@@ -3,7 +3,7 @@
 //! cargo run --example rate -- --kw 9.8 --since 2026-08-15 [--full-feed-in] [--ground]
 
 use eeg::rust_decimal::Decimal;
-use eeg::{Date, Kilowatt, Plant, Solar};
+use eeg::{Cited, Date, Kilowatt, Plant, Price, Solar};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut kw = None;
@@ -17,26 +17,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     args.next().ok_or("--kw needs a value")?.parse::<Decimal>().map_err(|e| e.to_string())?,
                 )
             }
-            "--since" => since = Some(args.next().ok_or("--since needs a date")?),
+            "--since" => since = Some(args.next().ok_or("--since needs a date")?.parse::<Date>()?),
             "--full-feed-in" => kind = Solar::Building { full_feed_in: true },
             "--ground" => kind = Solar::Other,
             other => return Err(format!("unknown argument {other}").into()),
         }
     }
-    let since = since.ok_or("--since YYYY-MM-DD is required")?;
-    let mut ymd = since.splitn(3, '-').map(str::parse::<i32>);
-    let (y, m, d) = match (ymd.next(), ymd.next(), ymd.next()) {
-        (Some(Ok(y)), Some(Ok(m)), Some(Ok(d))) => (y, m as u8, d as u8),
-        _ => return Err("--since must be YYYY-MM-DD".into()),
-    };
-    let plant = Plant::solar(kind, Kilowatt::new(kw.ok_or("--kw is required")?)?, Date::ymd(y, m, d)?);
+    let kw = Kilowatt::new(kw.ok_or("--kw is required")?)?;
+    let plant = Plant::solar(kind, kw, since.ok_or("--since YYYY-MM-DD is required")?);
 
-    println!("anzulegender Wert   {:.4}", plant.applicable_value()?);
-    match plant.feed_in_tariff() {
-        Ok(fit) => println!("feed-in tariff      {fit:.4}"),
-        Err(e) => println!("feed-in tariff      none: {e}"),
-    }
-    println!("Ausfallvergütung    {}", plant.fallback_tariff()?);
-    println!("market value        {}", plant.market_value_basis()?);
+    println!("{:<20} {:.4}", "anzulegender Wert", plant.applicable_value()?);
+    show("feed-in tariff", plant.feed_in_tariff());
+    show("Ausfallvergütung", plant.fallback_tariff());
+    show("Mieterstromzuschlag", plant.tenant_supplement());
+    println!("{:<20} {}", "market value", plant.market_value_basis()?);
+    println!("{:<20} {}", "paid until", plant.support_end()?);
     Ok(())
+}
+
+/// A payment this plant gets, or why it does not.
+fn show(name: &str, rate: Result<Cited<Price>, eeg::Error>) {
+    match rate {
+        Ok(rate) => println!("{name:<20} {rate:.4}"),
+        Err(e) => println!("{name:<20} none: {e}"),
+    }
 }

@@ -27,8 +27,8 @@ title_long = "eeg: what German law pays a renewable plant, in Rust"
 msrv = "1.85"
 # The crate version and the date the documentation was last reviewed against the law and the
 # published figures: both appear in the structured data. Update them with each release.
-version = "0.1.0"
-reviewed = "2026-12-06"
+version = "0.2.0"
+reviewed = "2026-12-10"
 repository = "https://github.com/hupe1980/eeg"
 crate_name = "eeg"
 crates_io = "https://crates.io/crates/eeg"

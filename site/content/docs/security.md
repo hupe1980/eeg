@@ -15,10 +15,13 @@ will check.
 | An open run reported as paid | runs at the edge of the series are `Undetermined`; property tests show more prices never change a paid or zeroed slot |
 | Floating-point error | decimals only; a CI check rejects `f32`/`f64` in the library; the hour mean is compared exactly |
 | €/MWh read as ct/kWh | `Price` is built only with its unit |
+| A site quality of 0.75 read as percent | 2 % or less is refused |
+| A regime used where a plant is exempt | the rule of a regime alone says so in its name; a plant's rule applies its exemptions |
 | A malformed series | sorted, gapless, duplicate-free and aligned, checked in one pass, refused naming the position |
 | Crafted input | no panics on any input (property-tested with extreme decimals), no allocation, linear time; overflow is an error |
 | An unattributable answer | every answer carries its provisions; their text is snapshot-tested |
-| A wrong table | every rate reproduces the Bundesnetzagentur's file; every § 51 version reproduces the TSOs' tables |
+| A wrong table | every rate reproduces the Bundesnetzagentur's file; every § 51 version reproduces the TSOs' tables, published as a [scoreboard](@/docs/scoreboard.md) a test keeps true |
+| A manipulated or broken download of those tables | `just refresh` checks every cell and refuses to lose a published day before it replaces a file; it runs by hand and its diff is reviewed |
 | A compromised dependency | one runtime dependency; `cargo deny` in CI; releases only by trusted publishing from CI |
 
 ## Not legal advice

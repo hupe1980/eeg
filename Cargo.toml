@@ -1,9 +1,9 @@
 [package]
 name = "eeg"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
-description = "German Renewable Energy Sources Act (EEG) rules for Rust: the § 51 negative-price rule in every version, solar feed-in tariffs and values, the market premium — exact, no_std, each answer cited by paragraph"
+description = "German Renewable Energy Sources Act (EEG) rules for Rust: the § 51 negative-price rule in every version, solar feed-in tariffs and values, onshore wind awards, the market premium, the support period — exact, no_std, each answer cited by paragraph"
 documentation = "https://docs.rs/eeg"
 homepage = "https://hupe1980.github.io/eeg/"
 repository = "https://github.com/hupe1980/eeg"
@@ -17,7 +17,7 @@ include = ["/src", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "
 rust_decimal = { version = "1.37", default-features = false }
 serde = { version = "1.0.200", default-features = false, features = ["derive"], optional = true }
 time = { version = "0.3.37", default-features = false, optional = true }
-jiff = { version = "0.2", default-features = false, optional = true }
+jiff = { version = "1", default-features = false, optional = true }
 
 [features]
 ## `Serialize` for every answer, `Deserialize` for the inputs that validate.

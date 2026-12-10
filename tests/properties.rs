@@ -2,7 +2,10 @@
 //! windows add up, classification stays linear, and the source has no floating point.
 
 use eeg::rust_decimal::Decimal;
-use eeg::{Date, Fuel, Kilowatt, Plant, Price, QuarterHour, SmartMeter, Solar, Status, Technology, Tender};
+use eeg::{
+    Date, Fuel, Kilowatt, Plant, Price, QuarterHour, Region, SiteQuality, SmartMeter, Solar, Status,
+    Technology, Tender,
+};
 use proptest::prelude::*;
 
 fn plants() -> impl Strategy<Value = Plant> {
@@ -39,6 +42,18 @@ fn price() -> impl Strategy<Value = Price> {
     ]
 }
 
+/// Ordinary values, the bounds of a decimal and its finest steps.
+fn decimal() -> impl Strategy<Value = Decimal> {
+    prop_oneof![
+        8 => (-1000i64..50_000).prop_map(|n| Decimal::new(n, 2)),
+        4 => (any::<i64>(), 0u32..=28).prop_map(|(n, scale)| Decimal::new(n, scale)),
+        1 => Just(Decimal::MAX),
+        1 => Just(Decimal::MIN),
+        1 => Just(Decimal::new(1, 28)),
+        1 => Just(Decimal::ZERO),
+    ]
+}
+
 /// A valid series: quarter hours from a start around the 2025-10-01 switch, hourly before it
 /// when `hourly`.
 fn series() -> impl Strategy<Value = Vec<(QuarterHour, Price)>> {
@@ -69,6 +84,32 @@ proptest! {
         for (q, p) in &prices { let _ = rule.zeroes(*q, *p); }
         let _ = (plant.applicable_value(), plant.feed_in_tariff(), plant.fallback_tariff(), plant.market_premium(Price::ct_per_kwh(Decimal::MIN)));
         let _ = plant.extension(&[(2025, u32::MAX), (2026, u32::MAX)]).map(|e| e.into_value().end_after(Date::ymd(2045, 12, 31).unwrap()));
+    }
+
+    #[test]
+    fn any_site_award_and_date_is_answered_or_refused(
+        percent in decimal(), award in decimal(), south in any::<bool>(), group in decimal(),
+        (y, m, day) in (1900i32..=2200, 1u8..=12, 1u8..=28), (by, bm) in (1900i32..=2200, 1u8..=12),
+    ) {
+        let commissioned = Date::ymd(y, m, day).unwrap();
+        let bid = Date::ymd(by, bm, 1).unwrap();
+        let region = if south { Region::South } else { Region::Other };
+        let tender = Tender { bid_date: bid, award_date: bid, value: Price::ct_per_kwh(award) };
+        let kw = Kilowatt::new(Decimal::from(750)).unwrap();
+        let group = Kilowatt::new(group).unwrap_or(kw);
+        let mut wind = Plant::new(Technology::WindOnshore, kw, commissioned).with_tender(tender);
+        if let Ok(quality) = SiteQuality::percent(percent, region) {
+            wind = wind.with_site_quality(quality);
+            if let Ok(value) = wind.applicable_value() {
+                prop_assert!(award.is_zero() || value.value().as_ct_per_kwh().scale() <= 2);
+            }
+        }
+        let roof = Plant::solar(Solar::Building { full_feed_in: false }, group, commissioned);
+        for plant in [wind, roof, roof.with_tender(tender), roof.with_threshold_capacity(kw)] {
+            let _ = (plant.applicable_value(), plant.feed_in_tariff(), plant.fallback_tariff(), plant.tenant_supplement());
+            let _ = (plant.missing_facts().count(), plant.support_end());
+            let _ = plant.extension(&[(y, u32::MAX), (i32::MAX, 1), (i32::MIN, 1)]);
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 +++
 title = "Documentation"
-description = "How to compute what the German EEG pays a renewable plant with eeg: the background, a glossary, getting started, the negative-price rules, values and premium, solar rate tables, answers and errors, coverage and security."
+description = "How to compute what the German EEG pays a renewable plant with eeg: the background, a glossary, getting started, the negative-price rules, values and premium, solar rate tables, answers and errors, the scoreboard, coverage and security."
 sort_by = "weight"
 template = "section.html"
 page_template = "page.html"

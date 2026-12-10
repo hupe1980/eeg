@@ -3,11 +3,14 @@
 //!
 //! - **Negative prices** — § 51 in every version in force (none before 2016, six hours, four
 //!   hours, the 2023 rule whose threshold moves with the calendar year, every quarter hour
-//!   from 25.02.2025), § 51b for tendered biogas, and the § 51a extension:
-//!   [`Plant::negative_price_rule`], [`Rule::apply`], [`Plant::extension`].
+//!   from 25.02.2025) and § 51b for tendered biogas: [`Plant::negative_price_rule`],
+//!   [`Rule::apply`].
 //! - **Values** — the EEG 2023 solar anzulegender Wert with the § 49 degression, § 23c
-//!   blending and § 24 grouping, the feed-in tariff and the Ausfallvergütung: [`Plant::applicable_value`],
-//!   [`Plant::feed_in_tariff`], [`Plant::fallback_tariff`].
+//!   blending and § 24 grouping, onshore wind awards corrected by the site (§ 36h), the feed-in
+//!   tariff, the Ausfallvergütung and the Mieterstromzuschlag: [`Plant::applicable_value`],
+//!   [`Plant::feed_in_tariff`], [`Plant::fallback_tariff`], [`Plant::tenant_supplement`].
+//! - **End of support** — the regular end (§ 25) and the § 51a extension:
+//!   [`Plant::support_end`], [`Plant::extension`].
 //! - **Market premium** — which market value applies and the premium on it:
 //!   [`Plant::market_value_basis`], [`Plant::market_premium`].
 //!
@@ -63,20 +66,20 @@
 
 mod data;
 mod error;
-mod extension;
 mod interop;
 mod negative_prices;
 mod plant;
 mod provision;
+mod support;
 mod time;
 mod unit;
 mod value;
 
 pub use error::{Error, Fact, Subject};
-pub use extension::Extension;
 pub use negative_prices::{Classification, Granularity, Regime, Rule, Run, Status};
-pub use plant::{Fuel, Plant, SmartMeter, Solar, Technology, Tender, Version};
+pub use plant::{Fuel, Plant, Region, SiteQuality, SmartMeter, Solar, Technology, Tender, Version};
 pub use provision::{Basis, Cited, Law, Provision};
+pub use support::Extension;
 pub use time::{Date, QuarterHour};
 pub use unit::{Kilowatt, Price};
 pub use value::{MarketValueBasis, Period, Series};

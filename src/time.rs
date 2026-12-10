@@ -77,6 +77,14 @@ impl Date {
         Date::from_days(self.days().saturating_add(days))
     }
 
+    /// The day of the same number `months` later, or that month's last day where it has none
+    /// (§ 188 Abs. 2 and 3 BGB).
+    pub(crate) fn add_months(self, months: i32) -> Result<Date, Error> {
+        let index = self.year() * 12 + i32::from(self.month) - 1 + months;
+        let (year, month) = (index.div_euclid(12), index.rem_euclid(12) as u8 + 1);
+        Date::ymd(year, month, self.day.min(days_in_month(year, month)))
+    }
+
     /// The last day of this date's month.
     pub(crate) fn end_of_month(self) -> Date {
         Date { day: days_in_month(self.year(), self.month), ..self }
@@ -90,6 +98,32 @@ impl fmt::Display for Date {
     /// ISO 8601: `2026-08-15`. Citations print German dates themselves.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// `YYYY-MM-DD`, as [`Display`](fmt::Display) writes it. Other text fails with
+/// [`Error::InvalidDateText`], a day that does not exist with [`Error::InvalidDate`].
+///
+/// ```
+/// use eeg::{Date, Error};
+/// assert_eq!("2026-08-15".parse(), Date::ymd(2026, 8, 15));
+/// assert_eq!("15.08.2026".parse::<Date>(), Err(Error::InvalidDateText));
+/// ```
+impl core::str::FromStr for Date {
+    type Err = Error;
+
+    fn from_str(s: &str) -> Result<Date, Error> {
+        let &[y1, y2, y3, y4, b'-', m1, m2, b'-', d1, d2] = s.as_bytes() else {
+            return Err(Error::InvalidDateText);
+        };
+        let number = |digits: &[u8]| {
+            digits.iter().try_fold(0i32, |n, b| match b {
+                b'0'..=b'9' => Ok(n * 10 + i32::from(b - b'0')),
+                _ => Err(Error::InvalidDateText),
+            })
+        };
+        let (year, month, day) = (number(&[y1, y2, y3, y4])?, number(&[m1, m2])?, number(&[d1, d2])?);
+        Date::ymd(year, month as u8, day as u8)
     }
 }
 

@@ -1,4 +1,5 @@
-//! § 51a: the support period is extended by the time the value was zero.
+//! When support ends: the regular end (§ 25) and its extension by the time the value was zero
+//! (§ 51a).
 
 use core::fmt;
 
@@ -6,9 +7,9 @@ use core::fmt;
 use crate::Classification;
 use crate::data::*;
 use crate::negative_prices::Regime;
-use crate::plant::Technology;
-use crate::provision::Basis;
-use crate::{Cited, Date, Error, Plant};
+use crate::plant::{Technology, Tender};
+use crate::provision::{Basis, Law};
+use crate::{Cited, Date, Error, Plant, Subject};
 
 /// How far § 51a extends a plant's support period.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,8 +28,8 @@ pub enum Extension {
 }
 
 impl Extension {
-    /// The last day of support, given the last day of the regular period (§ 25: 20 years from
-    /// commissioning; for statutory values to 31 December of the twentieth year).
+    /// The last day of support, given the last day of the regular period:
+    /// [`Plant::support_end`].
     ///
     /// For [`Extension::FullLoadQuarterHours`] the remainder of a month the regular period ends
     /// in counts pro rata by its remaining days (§ 51a Abs. 2 S. 4), and support ends at the end
@@ -75,13 +76,62 @@ impl fmt::Display for Extension {
 }
 
 impl Plant {
+    /// The last day of the regular support period; [`Extension::end_after`] adds § 51a.
+    ///
+    /// - A statutory value is paid until 31 December of the twentieth year after commissioning
+    ///   (§ 25 Abs. 1 S. 2; § 22 EEG 2014).
+    /// - A tendered solar or onshore wind plant is paid for 20 years from commissioning. The EEG
+    ///   does not say whether the first day counts; the crate reads commissioning as an event
+    ///   within a day, so the period ends with the day of the same date 20 years later (§§ 187
+    ///   Abs. 1, 188 Abs. 2 BGB).
+    /// - For tendered onshore wind the 20 years start at the latest 30 months after the award was
+    ///   announced, even if the plant is commissioned later (§ 36i).
+    ///
+    /// Other tendered plants (biomass has 10, 12 or 20 years; offshore wind follows the WindSeeG)
+    /// and plants commissioned before 2014-08-01 get [`Error::NoData`].
+    ///
+    /// ```
+    /// use eeg::{Date, Kilowatt, Plant, Solar};
+    /// use rust_decimal_macros::dec;
+    /// let plant = Plant::solar(Solar::Other, Kilowatt::new(dec!(750))?, Date::ymd(2025, 6, 1)?);
+    /// let regular = plant.support_end()?;
+    /// assert_eq!(regular.to_string(), "2045-12-31 — § 25 Abs. 1 EEG 2023");
+    ///
+    /// // 2 000 zeroed quarter hours in 2026 are 1 000 Volllastviertelstunden.
+    /// let extension = plant.extension(&[(2026, 2000)])?.into_value();
+    /// assert_eq!(extension.end_after(regular.into_value()), Date::ymd(2046, 4, 30)?);
+    /// # Ok::<(), eeg::Error>(())
+    /// ```
+    #[doc(alias = "Förderende")]
+    #[doc(alias = "§ 25")]
+    pub fn support_end(&self) -> Result<Cited<Date>, Error> {
+        let no_data = Error::NoData { subject: Subject::SupportPeriod, date: self.commissioned };
+        let law = self.version()?.law().ok_or(no_data)?;
+        let basis = Basis::from_slice(&[support_period(law)]);
+        let years = |from: Date| from.add_months(12 * SUPPORT_YEARS);
+        match (self.tender, self.technology) {
+            (None, _) => Ok(Cited::new(Date::ymd(self.commissioned.year() + SUPPORT_YEARS, 12, 31)?, basis)),
+            (Some(_), _) if law == Law::Eeg2014 => Err(no_data),
+            (Some(_), Technology::Solar(_)) => Ok(Cited::new(years(self.commissioned)?, basis)),
+            (Some(Tender { award_date, .. }), Technology::WindOnshore) => {
+                let latest = award_date.add_months(WIND_START_MONTHS)?;
+                if latest < self.commissioned {
+                    Ok(Cited::new(years(latest)?, basis.with(wind_start(law))))
+                } else {
+                    Ok(Cited::new(years(self.commissioned)?, basis))
+                }
+            }
+            _ => Err(no_data),
+        }
+    }
+
     /// The § 51a extension of the support period, from the plant's zeroed quarter hours per
     /// Berlin calendar year — [`Classification::within_year`]`(year).zeroed_quarter_hours()`.
     ///
-    /// Years outside the support period, the commissioning year to the twentieth after it, are
-    /// ignored. For the hour-based versions (four hours, F. 24.02.2025) only tendered plants are
-    /// extended, by the zeroed hours (quarter hours / 4) rounded up to days; under the current
-    /// version every plant, by the quarter hours rounded up to days — and solar by half of them
+    /// The commissioning year and the 19 calendar years after it count; others are ignored.
+    ///
+    /// For the hour-based versions (four hours, F. 24.02.2025) only tendered plants are extended,
+    /// by the zeroed hours (quarter hours / 4) rounded up to days; under the current version every plant, by the quarter hours rounded up to days — and solar by half of them
     /// rounded up, as Volllastviertelstunden. The six-hour rule and § 51b have no extension.
     ///
     /// The count must be the plant's own: for the current version until 30.09.2025 every zeroed
@@ -92,7 +142,7 @@ impl Plant {
         let first = self.commissioned.year();
         let quarter_hours: u64 = zeroed_per_year
             .iter()
-            .filter(|(y, _)| (first..=first + 20).contains(y))
+            .filter(|(y, _)| (first..=first + EXTENSION_YEARS).contains(y))
             .map(|(_, n)| u64::from(*n))
             .sum();
         let days = |units: u64, per_day: u64| u32::try_from(units.div_ceil(per_day)).unwrap_or(u32::MAX);

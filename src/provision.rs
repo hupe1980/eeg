@@ -6,6 +6,7 @@ use crate::Date;
 
 /// A version of the statute, as enacted and amended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum Law {
     /// EEG 2014 (BGBl. 2014 I S. 1066).

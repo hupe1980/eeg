@@ -34,6 +34,7 @@ jobs:
           cargo run --locked --example premium
           cargo run --locked --example tomorrow
           cargo run --locked --example settle_month
+          cargo run --locked --example support_end
       - run: cargo package --locked
 
   msrv:

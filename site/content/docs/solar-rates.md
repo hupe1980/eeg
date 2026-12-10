@@ -1,6 +1,6 @@
 +++
 title = "Solar rates 2023 – 2026"
-description = "Every EEG 2023 solar anzulegender Wert and Einspeisevergütung for plants commissioned from January 2023 to December 2026, by commissioning period, size band and feed-in type — computed by eeg and identical to the Bundesnetzagentur's published values."
+description = "Every EEG 2023 solar anzulegender Wert, Einspeisevergütung and Mieterstromzuschlag for plants commissioned from January 2023 to December 2026, by commissioning period, size band and feed-in type — computed by eeg and identical to the Bundesnetzagentur's published values."
 weight = 45
 +++
 
@@ -21,6 +21,8 @@ Bundesnetzagentur's published values cell for cell.
 - The **feed-in tariff** (Einspeisevergütung) is the value less 0.4 ct/kWh, for plants up to
   100 kW (§ 53 Abs. 1, § 21 Abs. 1 Nr. 1). Larger plants sell directly and receive the market
   premium on the value.
+- The **Mieterstromzuschlag** (§ 48a) is paid per kWh delivered to tenants, next to the payment for
+  the rest. It has its own bands.
 - Plants on one site commissioned within twelve months are grouped (§ 24 Abs. 1): an addition
   takes its slice of the bands above the earlier plants. See
   [Values and premium](@/docs/values.md).
@@ -49,6 +51,18 @@ Bundesnetzagentur's published values cell for cell.
 | 01.08.2025 – 31.01.2026 | 7.86 | 6.80 | 5.56 | 12.47 | 10.45 | 10.45 | 6.32 |
 | 01.02.2026 – 31.07.2026 | 7.78 | 6.73 | 5.50 | 12.34 | 10.35 | 10.35 | 6.26 |
 | 01.08.2026 – 31.12.2026 | 7.70 | 6.66 | 5.44 | 12.22 | 10.24 | 10.24 | 6.19 |
+
+## Mieterstromzuschlag
+
+| Commissioned | Building ≤ 10 kW | ≤ 40 kW | ≤ 1 MW |
+|---|---|---|---|
+| 01.01.2023 – 31.01.2024 | 2.67 | 2.48 | 1.67 |
+| 01.02.2024 – 31.07.2024 | 2.64 | 2.45 | 1.65 |
+| 01.08.2024 – 31.01.2025 | 2.62 | 2.43 | 1.64 |
+| 01.02.2025 – 31.07.2025 | 2.59 | 2.41 | 1.62 |
+| 01.08.2025 – 31.01.2026 | 2.56 | 2.38 | 1.60 |
+| 01.02.2026 – 31.07.2026 | 2.54 | 2.36 | 1.59 |
+| 01.08.2026 – 31.12.2026 | 2.51 | 2.33 | 1.57 |
 
 <!-- rates:end -->
 

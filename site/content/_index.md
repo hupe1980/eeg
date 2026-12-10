@@ -28,11 +28,11 @@ slots = "..........................................ZZZZZZZZZZZZZZZZZZZZZZZZ.....
 
 [[extra.stats]]
 value = "0"
-label = "mismatched slots against the TSOs' § 51 tables, Jan 2025 – Oct 2026"
+label = "mismatched slots against the TSOs' § 51 tables since January 2025"
 
 [[extra.stats]]
-value = "77 / 77"
-label = "Bundesnetzagentur solar values 2023 – 2026 reproduced"
+value = "98 / 98"
+label = "Bundesnetzagentur solar values and tenant supplements 2023 – 2026 reproduced"
 
 [[extra.stats]]
 value = "4 + 1"
@@ -65,6 +65,14 @@ a = "A run of negative hours that reaches the start or end of the prices you pas
 [[extra.faq]]
 q = "What is the value of a solar plant added to an existing one?"
 a = "If both are on the same building or site and were commissioned within twelve months, § 24 Abs. 1 EEG treats them as one plant for the newer one. Following the Clearingstelle EEG|KWKG, the newer plant takes its slice of the size bands above the earlier capacity, at the values of its own commissioning date: 5 kW added in March 2025 to 8 kW is paid 2 kW in the first band and 3 kW in the second, 7.704 ct/kWh. In eeg, pass the combined capacity with with_threshold_capacity."
+
+[[extra.faq]]
+q = "Until when is my plant paid?"
+a = "A plant with a statutory value is paid until 31 December of the twentieth year after its commissioning: commissioned on 1 June 2025, until 31 December 2045. A tendered solar or onshore wind plant is paid for 20 years from commissioning; for onshore wind the 20 years start at the latest 30 months after the award (§ 36i EEG). § 51a adds time for periods zeroed by negative prices. plant.support_end() gives the regular last day and plant.extension() the rest."
+
+[[extra.faq]]
+q = "What is an onshore wind award worth at my site?"
+a = "The award is for the reference site. § 36h EEG multiplies it by a correction factor that depends on the site quality (Gütefaktor): 1.29 at 70 %, 1.00 at 100 %, 0.79 from 150 %, interpolated in between; below 70 % the factor depends on the version of the law and, since 2023, on whether the site lies in the Südregion. An award of 6.00 ct/kWh is worth 7.35 ct/kWh at a 75 % site."
 
 [[extra.faq]]
 q = "Does eeg fetch prices or market values?"

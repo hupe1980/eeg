@@ -208,44 +208,52 @@ fn two_cents_at_or_below() {
 }
 
 #[test]
-fn extension() {
-    let solar = rooftop(dec!(500), d(2025, 3, 1));
-    let ext = solar.extension(&[(2025, 2044), (2026, 1001), (2046, 9), (2024, 7)]).unwrap();
-    assert_eq!(*ext.value(), Extension::FullLoadQuarterHours(1523)); // ⌈3045 / 2⌉
-    assert!(ext.basis().cites(Law::Eeg2023, "§ 51a Abs. 2"));
-    let wind = Plant::new(Technology::WindOnshore, Kilowatt::new(dec!(4200)).unwrap(), d(2025, 3, 1))
-        .with_tender(Tender {
-            bid_date: d(2025, 5, 1),
-            award_date: d(2025, 6, 1),
-            value: Price::ct_per_kwh(dec!(6.8)),
-        });
-    assert_eq!(wind.extension(&[(2025, 2044), (2026, 1001)]).unwrap().into_value(), Extension::Days(32)); // ⌈3045 / 96⌉
-    // Hour-based versions: tendered only, hours rounded up to days.
-    let tendered = rooftop(dec!(750), d(2023, 6, 1)).with_tender(Tender {
-        bid_date: d(2023, 3, 1),
-        award_date: d(2023, 4, 1),
-        value: Price::ct_per_kwh(dec!(5)),
-    });
-    assert_eq!(tendered.extension(&[(2024, 4 * 425)]).unwrap().into_value(), Extension::Days(18)); // ⌈425 / 24⌉
-    assert_eq!(
-        rooftop(dec!(750), d(2023, 6, 1)).extension(&[(2024, 1700)]).unwrap().into_value(),
-        Extension::None
-    );
-}
+fn a_regime_alone_has_its_threshold_and_no_exemption() {
+    let hours_on = |regime: Regime, day| match regime.rule_without_exemptions().granularity_on(day) {
+        Granularity::HourRuns { hours } => hours,
+        other => panic!("{regime:?}: {other:?}"),
+    };
+    let days =
+        [d(2023, 12, 31), d(2024, 1, 1), d(2025, 12, 31), d(2026, 1, 1), d(2026, 12, 31), d(2027, 1, 1)];
+    assert_eq!(days.map(|day| hours_on(Regime::YearlyHours, day)), [4, 3, 3, 2, 2, 1]);
+    assert_eq!(days.map(|day| hours_on(Regime::SixHours, day)), [6; 6]);
+    assert_eq!(days.map(|day| hours_on(Regime::FourHours, day)), [4; 6]);
 
-#[test]
-fn full_load_quarter_hours_are_consumed_month_by_month() {
-    let ext = Extension::FullLoadQuarterHours(1000);
-    // Jan 87 + Feb 189 + Mar 340 = 616; April's 442 covers the rest.
-    assert_eq!(ext.end_after(d(2045, 12, 31)), d(2046, 4, 30));
-    assert_eq!(Extension::FullLoadQuarterHours(616).end_after(d(2045, 12, 31)), d(2046, 3, 31));
-    assert_eq!(Extension::FullLoadQuarterHours(617).end_after(d(2045, 12, 31)), d(2046, 4, 30));
-    // Ending 15 June: the rest of June counts 15/30 × 508 = 254.
-    assert_eq!(Extension::FullLoadQuarterHours(254).end_after(d(2045, 6, 15)), d(2045, 6, 30));
-    assert_eq!(Extension::FullLoadQuarterHours(255).end_after(d(2045, 6, 15)), d(2045, 7, 31));
-    assert_eq!(Extension::Days(32).end_after(d(2045, 12, 31)), d(2046, 2, 1));
-    assert_eq!(Extension::None.end_after(d(2045, 12, 31)), d(2045, 12, 31));
-    assert_eq!(Extension::FullLoadQuarterHours(u32::MAX).end_after(d(2045, 12, 31)), d(2200, 12, 31));
+    let q = at(d(2026, 5, 1), 12);
+    let two_cents = Regime::TwoCents.rule_without_exemptions();
+    assert_eq!(two_cents.zeroes(q, Price::ct_per_kwh(dec!(2.000))), Some(true));
+    assert_eq!(two_cents.zeroes(q, Price::ct_per_kwh(dec!(2.001))), Some(false));
+    let series = [(q, Price::ct_per_kwh(dec!(2.000))), (q.next(), Price::ct_per_kwh(dec!(2.001)))];
+    assert_eq!(statuses(&two_cents.apply(&series).unwrap()), "Z.");
+
+    let current = Regime::EveryQuarterHour.rule_without_exemptions();
+    assert_eq!(current.zeroes(q, Price::ct_per_kwh(dec!(0))), Some(false));
+    assert_eq!(current.zeroes(q, Price::ct_per_kwh(dec!(-0.001))), Some(true));
+    let none = Regime::NotApplicable.rule_without_exemptions();
+    assert_eq!(none.granularity_on(d(2026, 5, 1)), Granularity::NotApplicable);
+
+    // An exempt plant is paid; its regime alone still classifies, and cites the rule.
+    let small = rooftop(dec!(300), d(2023, 6, 1)).negative_price_rule().unwrap();
+    assert_eq!(small.granularity_on(d(2026, 5, 1)), Granularity::NotApplicable);
+    assert_eq!(
+        small.exemption_on(d(2026, 5, 1)).unwrap().to_string(),
+        "§ 51 Abs. 2 EEG 2023 (F. 24.02.2025)"
+    );
+    let alone = small.regime().rule_without_exemptions();
+    assert_eq!(alone.exemption_on(d(2026, 5, 1)), None);
+    // No exemption from a rule that does not exist.
+    let old = rooftop(dec!(5), d(2015, 6, 1)).negative_price_rule().unwrap();
+    assert_eq!(old.exemption_on(d(2026, 5, 1)), None);
+    // Exempt until the end of the year the smart meter comes.
+    let metered = rooftop(dec!(50), d(2025, 6, 1)).with_smart_meter(SmartMeter::Installed(d(2026, 3, 1)));
+    let metered = metered.negative_price_rule().unwrap();
+    assert_eq!(metered.exemption_on(d(2026, 12, 31)).unwrap().para, "§ 51 Abs. 2 Nr. 1");
+    assert_eq!(metered.exemption_on(d(2027, 1, 1)), None);
+    assert!(alone.basis_on(d(2026, 5, 1)).cites(Law::Eeg2023, "§ 51 Abs. 1"));
+    let prices =
+        quarter_hours(at(d(2026, 5, 1), 12), &[5, 5, 5, 5, -1, -1, -1, -1, -1, -1, -1, -1, 5, 5, 5, 5]);
+    assert_eq!(statuses(&small.apply(&prices).unwrap()), "................");
+    assert_eq!(statuses(&alone.apply(&prices).unwrap()), "....ZZZZZZZZ....");
 }
 
 #[test]
@@ -454,9 +462,4 @@ fn edges_found_in_review() {
     let big = Plant::solar(Solar::Other, Kilowatt::new(dec!(5000)).unwrap(), d(2026, 8, 15))
         .with_threshold_capacity(Kilowatt::new(dec!(10)).unwrap());
     assert!(matches!(big.applicable_value(), Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })));
-
-    // § 51a counts zeroed quarter hours up to the twentieth year after commissioning.
-    let plant = rooftop(dec!(750), d(2025, 6, 1));
-    assert_eq!(plant.extension(&[(2045, 400)]).unwrap().into_value(), Extension::FullLoadQuarterHours(200));
-    assert_eq!(plant.extension(&[(2046, 400)]).unwrap().into_value(), Extension::FullLoadQuarterHours(0));
 }

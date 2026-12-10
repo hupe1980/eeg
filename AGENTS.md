@@ -5,23 +5,24 @@ Guidance for coding agents (and people) working on `eeg`.
 ## What this is
 
 The rules of the German Renewable Energy Sources Act (EEG) as a `no_std` Rust library: § 51
-negative prices in every version, § 51b, § 51a, EEG 2023 solar values, § 53 deductions, the
-market premium. One crate, one dependency (`rust_decimal`).
+negative prices in every version, § 51b, EEG 2023 solar values, § 36h onshore wind awards, § 53
+deductions, § 48a, the market premium, the support period and § 51a. One crate, one dependency (`rust_decimal`).
 
 | Path | What |
 |---|---|
 | `src/plant.rs` | `Plant`, `Technology`, `Tender`, facts, `Version` and the key date |
 | `src/negative_prices.rs` | `Regime`, `Rule`, `Classification`: § 51 and § 51b |
-| `src/extension.rs` | § 51a |
-| `src/value.rs` | values, deductions, market value basis, premium |
+| `src/support.rs` | the end of support: § 25, § 36i, § 51a |
+| `src/value.rs` | values, § 36h, deductions, § 48a, market value basis, premium |
 | `src/data.rs` | every table, cut-off date and provision — a new publication changes this file |
 | `src/provision.rs`, `src/error.rs` | citations; the one error type |
 | `src/time.rs`, `src/unit.rs` | `Date`, `QuarterHour` (Berlin calendar), `Price`, `Kilowatt` |
-| `tests/tso_replay.rs` | 22 months of SMARD prices against the TSOs' § 51 tables, slot by slot |
-| `tests/values.rs` | every Bundesnetzagentur solar value since 2023 |
+| `tests/tso_replay.rs` | SMARD prices since 2025 against the TSOs' § 51 tables, slot by slot; the scoreboard page |
+| `tests/values.rs` | every Bundesnetzagentur solar value and supplement since 2023, every § 36h factor |
 | `tests/negative_prices.rs` | worked cases for each version and the edge cases |
+| `tests/support.rs` | support periods and the § 51a extension |
 | `tests/properties.rs`, `tests/display.rs` | no panics, monotonicity, windows; every message |
-| `tests/data/` | the replay fixtures, their `NOTICE` and `regenerate.py` |
+| `tests/data/` | the replay fixtures, their `NOTICE` and `refresh.py` |
 | `site/` | the documentation site (Zola) |
 
 ## Commands
@@ -32,7 +33,8 @@ just test        # all tests, all features
 just lint        # fmt, clippy, rustdoc, warnings denied
 just no-std      # thumbv7em and wasm32 builds
 just no-floats   # no f32/f64 in src/
-just examples    # run the four examples
+just examples    # run the examples
+just refresh     # download new TSO tables and prices, rewrite the scoreboard (by hand, no cron)
 just site        # the documentation site, with live reload
 ```
 

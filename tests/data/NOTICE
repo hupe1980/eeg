@@ -1,7 +1,8 @@
-Test fixtures, not part of the published crate.
+Test fixtures, not part of the published crate. Each file runs from the date of its first line
+to the date of its last.
 
 prices.csv
-  Day-ahead auction prices, bidding zone DE-LU, quarter-hourly, 2024-12-31 – 2026-11-20.
+  Day-ahead auction prices, bidding zone DE-LU, quarter-hourly, retrieved 2026-12-10.
   Source: Bundesnetzagentur | SMARD.de (https://www.smard.de), filter 4169.
   Licence: Creative Commons Attribution 4.0 International (CC BY 4.0),
   https://creativecommons.org/licenses/by/4.0/. Changed: reformatted to one line per Berlin
@@ -9,9 +10,9 @@ prices.csv
 
 nt_*.txt
   Per-slot tables "Negativer Spotmarktpreis – Übersichtstabellen" of the German transmission
-  system operators, https://www.netztransparenz.de, retrieved 2026-12-06: for each hour (2, 3,
+  system operators, https://www.netztransparenz.de, retrieved 2026-12-10: for each hour (2, 3,
   4, 6 hours) or quarter hour (15 minutes; "2ct Logik") whether the § 51 version in question
   pays ("Ja") or not ("Nein"). Reformatted to one line per Berlin calendar day. Used as a test
   oracle only.
 
-regenerate.py rebuilds both from the original downloads.
+refresh.py downloads and rebuilds all of them.

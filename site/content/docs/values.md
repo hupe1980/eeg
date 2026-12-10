@@ -1,6 +1,6 @@
 +++
 title = "Values and premium"
-description = "The EEG 2023 solar anzulegender Wert with the § 49 degression and § 23c band blending, the feed-in tariff, the Ausfallvergütung, and the market premium on the right market value."
+description = "The EEG 2023 solar anzulegender Wert with the § 49 degression and § 23c band blending, onshore wind awards corrected by the site (§ 36h), the feed-in tariff, the Ausfallvergütung, the Mieterstromzuschlag, and the market premium on the right market value."
 weight = 40
 +++
 
@@ -41,14 +41,51 @@ tariff and the 1 MW limit above which the value comes from a tender.
 Everything else is your input, set with `with_value` or `with_tender`: solar above 1 MW,
 tendered plants, and every other technology — whose statutory values blend by the annual
 Bemessungsleistung, known only at settlement. Solar commissioned before 2023 without a stated value is
-`Error::NoData`.
+`Error::NoData`. A value you state is final: it replaces the table, and an award with its site
+correction.
+
+## Onshore wind: the award at the site
+
+An onshore wind award is for the reference site. § 36h multiplies it by a correction factor that
+depends on the **site quality** (Gütefaktor): the site's yield in percent of the reference yield.
+
+```rust
+let turbine = Plant::new(Technology::WindOnshore, Kilowatt::new(dec!(5600))?, commissioned)
+    .with_tender(award) // 6.00 ct/kWh
+    .with_site_quality(SiteQuality::percent(dec!(75), Region::Other)?);
+turbine.applicable_value()?; // 7.35 ct/kWh — § 22 EEG 2023 · § 36h Abs. 1 EEG 2023
+```
+
+| Site quality | 50 % | 60 % | 70 % | 80 % | 90 % | 100 % | 110 % | 120 % | 130 % | 140 % | 150 % |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| EEG 2017 | 1.29 | 1.29 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
+| EEG 2021 | 1.35 | 1.35 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
+| EEG 2023, Südregion | 1.55 | 1.42 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
+| EEG 2023, elsewhere | 1.42 | 1.42 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
+
+Between two values the factor is interpolated; beyond the ends it stays. The result is rounded to
+two places. Without a site quality the value is `Error::MissingFact`: the bare award would be wrong
+by up to 55 %. The grid operator re-sets the quality from the actual yield from the sixth,
+eleventh and sixteenth year on; pass the one of the period you ask about.
 
 ## Deductions
 
 | Method | Rule |
 |---|---|
 | `feed_in_tariff()` | value − 0.4 ct/kWh (solar, wind) or − 0.2 ct/kWh; only statutory plants up to 100 kW, otherwise `Error::NotEntitled` |
-| `fallback_tariff()` | the Ausfallvergütung: value − 20 %, rounded to two places |
+| `fallback_tariff()` | the Ausfallvergütung: value − 20 %, rounded to two places; only above 100 kW, otherwise `Error::NotEntitled` |
+
+The 100 kW count the capacity grouped under § 24 Abs. 1. A plant may stay in the Ausfallvergütung
+for three months in a row and six in a calendar year (§ 21 Abs. 1); counting them is yours.
+
+## The Mieterstromzuschlag
+
+`tenant_supplement()` is the supplement for solar electricity delivered to tenants in the building
+or its quarter without passing through a grid (§ 21 Abs. 3, § 48a). It is paid per kWh delivered, next to
+the feed-in tariff or premium on the rest. Building plants up to 1 MW commissioned from 2023 get it,
+with the same degression, bands and grouping as the value; the
+[rates](@/docs/solar-rates.md) list every period. Plants with full feed-in deliver nothing on site
+and are refused.
 
 ## The market premium
 

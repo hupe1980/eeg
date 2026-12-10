@@ -4,7 +4,8 @@
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
-    Date, Error, Fact, Kilowatt, Law, Period, Plant, Price, Series, Solar, Subject, Technology, Tender,
+    Date, Error, Fact, Kilowatt, Law, Period, Plant, Price, Region, Series, SiteQuality, Solar, Subject,
+    Technology, Tender,
 };
 use rust_decimal_macros::dec;
 
@@ -166,6 +167,163 @@ fn fallback_tariff() {
             basis: eeg::Provision { law: Law::Eeg2023, fassung: None, para: "§ 21 Abs. 1 Nr. 1" }
         })
     );
+}
+
+#[test]
+fn the_fallback_tariff_is_for_plants_above_100_kw() {
+    let refused = |commissioned, capacity, group: Option<Decimal>| {
+        let mut plant = Plant::solar(Solar::Other, kw(capacity), commissioned).with_value(ct(dec!(7)));
+        if let Some(group) = group {
+            plant = plant.with_threshold_capacity(kw(group));
+        }
+        match plant.fallback_tariff() {
+            Ok(_) => None,
+            Err(Error::NotEntitled { basis }) => Some(basis.to_string()),
+            Err(e) => panic!("{e}"),
+        }
+    };
+    assert_eq!(refused(d(2026, 3, 1), dec!(100), None).unwrap(), "§ 21 Abs. 1 Nr. 3 EEG 2023");
+    assert_eq!(refused(d(2021, 3, 1), dec!(9.8), None).unwrap(), "§ 21 Abs. 1 Nr. 2 EEG 2021");
+    assert_eq!(refused(d(2018, 3, 1), dec!(9.8), None).unwrap(), "§ 21 Abs. 1 Nr. 2 EEG 2017");
+    assert_eq!(refused(d(2026, 3, 1), dec!(100.01), None), None);
+    // Grouped with earlier plants, the sum decides.
+    assert_eq!(refused(d(2026, 3, 1), dec!(60), Some(dec!(120))), None);
+}
+
+fn wind(bid: Date, award: Decimal) -> Plant {
+    let tender = Tender { bid_date: bid, award_date: bid, value: ct(award) };
+    Plant::new(Technology::WindOnshore, kw(dec!(4200)), d(2026, 3, 1)).with_tender(tender)
+}
+
+fn at_site(bid: Date, award: Decimal, percent: Decimal, region: Region) -> Decimal {
+    let quality = SiteQuality::percent(percent, region).unwrap();
+    wind(bid, award).with_site_quality(quality).applicable_value().unwrap().into_value().as_ct_per_kwh()
+}
+
+/// § 36h Abs. 1: Gütefaktor and Korrekturfaktor as printed in each version, and the factors
+/// beyond both ends. An award of 100 ct/kWh shows the factor with all its digits.
+#[test]
+fn every_wind_correction_factor() {
+    let shared = [
+        (70, dec!(1.29)),
+        (80, dec!(1.16)),
+        (90, dec!(1.07)),
+        (100, dec!(1)),
+        (110, dec!(0.94)),
+        (120, dec!(0.89)),
+        (130, dec!(0.85)),
+        (140, dec!(0.81)),
+        (150, dec!(0.79)),
+        (151, dec!(0.79)),
+        (400, dec!(0.79)),
+    ];
+    type Points<'a> = &'a [(i64, Decimal)];
+    let versions: [(Date, Region, Points); 5] = [
+        (d(2018, 2, 1), Region::Other, &[(60, dec!(1.29)), (10, dec!(1.29))]),
+        (d(2022, 2, 1), Region::Other, &[(60, dec!(1.35)), (59, dec!(1.35)), (10, dec!(1.35))]),
+        (d(2022, 2, 1), Region::South, &[(60, dec!(1.35)), (50, dec!(1.35))]),
+        (d(2024, 2, 1), Region::Other, &[(60, dec!(1.42)), (59, dec!(1.42)), (50, dec!(1.42))]),
+        (d(2024, 2, 1), Region::South, &[(60, dec!(1.42)), (50, dec!(1.55)), (49, dec!(1.55))]),
+    ];
+    for (bid, region, low) in versions {
+        for (percent, factor) in low.iter().chain(&shared) {
+            let value = at_site(bid, dec!(100), Decimal::from(*percent), region);
+            assert_eq!(value, factor * dec!(100), "bid {bid}, {region:?}, {percent} %");
+        }
+    }
+}
+
+#[test]
+fn an_onshore_wind_award_is_corrected_by_the_site() {
+    // 75 % lies halfway between 1.29 and 1.16: 6.00 × 1.225 = 7.35.
+    assert_eq!(at_site(d(2024, 2, 1), dec!(6.00), dec!(75), Region::Other), dec!(7.35));
+    // 55 %: halfway between 1.55 and 1.42 in the Südregion, 1.42 elsewhere.
+    assert_eq!(at_site(d(2024, 2, 1), dec!(6.00), dec!(55), Region::South), dec!(8.91));
+    assert_eq!(at_site(d(2024, 2, 1), dec!(6.00), dec!(55), Region::Other), dec!(8.52));
+    // Rounded once, half away from zero: 7.35 × 0.79 = 5.8065 and 6.5 × 1.225 = 7.9625.
+    assert_eq!(at_site(d(2024, 2, 1), dec!(7.35), dec!(160), Region::Other), dec!(5.81));
+    assert_eq!(at_site(d(2024, 2, 1), dec!(6.5), dec!(75), Region::Other), dec!(7.96));
+
+    let quality = SiteQuality::percent(dec!(75), Region::Other).unwrap();
+    let plant = wind(d(2024, 2, 1), dec!(6.00)).with_site_quality(quality);
+    assert_eq!(
+        plant.applicable_value().unwrap().to_string(),
+        "7.35 ct/kWh — § 22 EEG 2023 · § 36h Abs. 1 EEG 2023"
+    );
+    assert_eq!(plant.market_premium(ct(dec!(7))).unwrap().into_value(), ct(dec!(0.35)));
+    // A stated value is final.
+    assert_eq!(plant.with_value(ct(dec!(7.4))).applicable_value().unwrap().into_value(), ct(dec!(7.4)));
+}
+
+#[test]
+fn an_onshore_wind_award_needs_its_site_quality() {
+    let plant = wind(d(2024, 2, 1), dec!(6));
+    let Err(Error::MissingFact { fact: Fact::SiteQuality, basis }) = plant.applicable_value() else {
+        panic!()
+    };
+    assert_eq!(basis.to_string(), "§ 36h Abs. 1 EEG 2023");
+    assert_eq!(plant.missing_facts().collect::<Vec<_>>(), [Fact::SiteQuality]);
+    assert_eq!(plant.with_value(ct(dec!(7))).missing_facts().count(), 0);
+    // No onshore wind tender ran before EEG 2017.
+    let early = wind(d(2016, 6, 1), dec!(6));
+    let error = Error::NoData { subject: Subject::WindCorrection, date: d(2016, 6, 1) };
+    assert_eq!(early.applicable_value(), Err(error));
+
+    // A ratio is not percent.
+    for ratio in [dec!(0.75), dec!(1.5), dec!(2), dec!(0), dec!(-80)] {
+        assert_eq!(SiteQuality::percent(ratio, Region::Other), Err(Error::InvalidSiteQuality));
+    }
+    let quality = SiteQuality::percent(dec!(2.01), Region::South).unwrap();
+    assert_eq!((quality.as_percent(), quality.region()), (dec!(2.01), Region::South));
+}
+
+/// Bundesnetzagentur, Mieterstromzuschlag, by commissioning period: bands up to 10, 40, 1000 kW.
+const TENANT_SUPPLEMENTS: [((i32, u8), [Decimal; 3]); 7] = [
+    ((2023, 1), [dec!(2.67), dec!(2.48), dec!(1.67)]),
+    ((2024, 2), [dec!(2.64), dec!(2.45), dec!(1.65)]),
+    ((2024, 8), [dec!(2.62), dec!(2.43), dec!(1.64)]),
+    ((2025, 2), [dec!(2.59), dec!(2.41), dec!(1.62)]),
+    ((2025, 8), [dec!(2.56), dec!(2.38), dec!(1.60)]),
+    ((2026, 2), [dec!(2.54), dec!(2.36), dec!(1.59)]),
+    ((2026, 8), [dec!(2.51), dec!(2.33), dec!(1.57)]),
+];
+
+#[test]
+fn every_published_tenant_supplement() {
+    let building = Solar::Building { full_feed_in: false };
+    for ((y, m), bands) in TENANT_SUPPLEMENTS {
+        // Grouped (§ 24 Abs. 1) so that each plant lies in one band.
+        for ((capacity, group), published) in [(10, 10), (30, 40), (960, 1000)].into_iter().zip(bands) {
+            let plant = Plant::solar(building, kw(Decimal::from(capacity)), d(y, m, 1))
+                .with_threshold_capacity(kw(Decimal::from(group)));
+            assert_eq!(plant.tenant_supplement().unwrap().into_value(), ct(published), "{y}-{m} {group} kW");
+        }
+    }
+    // 20 kW: 10 × 2.51 and 10 × 2.33.
+    let plant = Plant::solar(building, kw(dec!(20)), d(2026, 8, 15));
+    assert_eq!(
+        plant.tenant_supplement().unwrap().to_string(),
+        "2.42 ct/kWh — § 21 Abs. 3 EEG 2023 · § 48a EEG 2023 · § 49 Abs. 1 EEG 2023 · § 23c EEG 2023"
+    );
+}
+
+#[test]
+fn plants_without_a_tenant_supplement() {
+    let error = |kind, capacity, commissioned| {
+        Plant::solar(kind, kw(capacity), commissioned).tenant_supplement().unwrap_err().to_string()
+    };
+    let building = Solar::Building { full_feed_in: false };
+    let day = d(2026, 3, 1);
+    assert_eq!(error(Solar::Other, dec!(10), day), "not entitled under § 21 Abs. 3 EEG 2023");
+    assert_eq!(
+        error(Solar::Building { full_feed_in: true }, dec!(10), day),
+        "not entitled under § 48 Abs. 2a EEG 2023"
+    );
+    assert_eq!(error(building, dec!(1000.1), day), "not entitled under § 48a EEG 2023");
+    assert!(matches!(
+        Plant::solar(building, kw(dec!(10)), d(2022, 12, 31)).tenant_supplement(),
+        Err(Error::NoData { subject: Subject::SolarValue, .. })
+    ));
 }
 
 #[test]
@@ -343,6 +501,17 @@ fn the_rates_page_is_what_eeg_computes() {
             }
         }
         writeln!(out, " {} |", band(Solar::Other, (100, 0), from, true)).unwrap();
+    }
+    out.push_str("\n## Mieterstromzuschlag\n\n");
+    out.push_str("| Commissioned | Building ≤ 10 kW | ≤ 40 kW | ≤ 1 MW |\n|---|---|---|---|\n");
+    for (from, to) in periods {
+        write!(out, "| {} – {} |", date(from), date(to)).unwrap();
+        for (cap, group) in &[(10, 10), (30, 40), (600, 1000)] {
+            let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(Decimal::from(*cap)), from)
+                .with_threshold_capacity(kw(Decimal::from(*group)));
+            write!(out, " {} |", plant.tenant_supplement().unwrap().into_value().as_ct_per_kwh()).unwrap();
+        }
+        out.push('\n');
     }
     out.push('\n');
 

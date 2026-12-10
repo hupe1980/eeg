@@ -81,18 +81,7 @@ mod serde_impls {
                     f.write_str("a date as YYYY-MM-DD")
                 }
                 fn visit_str<E: de::Error>(self, v: &str) -> Result<Date, E> {
-                    let b = v.as_bytes();
-                    let num = |r: core::ops::Range<usize>| {
-                        v.get(r)
-                            .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
-                            .and_then(|s| s.parse::<i32>().ok())
-                    };
-                    match (b.len(), b.get(4), b.get(7), num(0..4), num(5..7), num(8..10)) {
-                        (10, Some(b'-'), Some(b'-'), Some(y), Some(m), Some(d)) => {
-                            Date::ymd(y, m as u8, d as u8).map_err(E::custom)
-                        }
-                        _ => Err(E::custom("expected YYYY-MM-DD")),
-                    }
+                    v.parse().map_err(E::custom)
                 }
             }
             d.deserialize_str(V)

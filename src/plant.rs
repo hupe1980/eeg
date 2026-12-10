@@ -7,6 +7,9 @@ use rust_decimal::Decimal;
 use crate::data::*;
 use crate::{Date, Error, Fact, Kilowatt, Law, Price, Subject};
 
+/// Below this a site quality is a ratio given as percent.
+const LEAST_SITE_QUALITY: Decimal = Decimal::TWO;
+
 /// The energy source and design of a plant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -73,9 +76,9 @@ pub struct Tender {
     /// The Gebotstermin of the round.
     #[doc(alias = "Gebotstermin")]
     pub bid_date: Date,
-    /// The date the Zuschlag was granted.
+    /// The date the Zuschlag was announced.
     pub award_date: Date,
-    /// The awarded value (Zuschlagswert), replacing any statutory value.
+    /// The awarded value (Zuschlagswert), for onshore wind at the reference site.
     pub value: Price,
 }
 
@@ -89,8 +92,51 @@ pub enum SmartMeter {
     None,
 }
 
+/// Whether a site lies in the Südregion (§ 3 Nr. 43c, Anlage 5 EEG 2023).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "Südregion")]
+pub enum Region {
+    /// In the Südregion: § 36h EEG 2023 corrects down to 50 %.
+    South,
+    /// Elsewhere: it corrects down to 60 %.
+    Other,
+}
+
+/// The site quality (Gütefaktor) of an onshore wind plant: its yield relative to the reference
+/// yield, in percent (§ 36h Abs. 1, Anlage 2), and the region of the site.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "Gütefaktor")]
+#[doc(alias = "Standortgüte")]
+pub struct SiteQuality {
+    percent: Decimal,
+    region: Region,
+}
+
+impl SiteQuality {
+    /// A site quality in percent: `dec!(75)` is 75 % of the reference yield. Fails with
+    /// [`Error::InvalidSiteQuality`] at 2 % or less, where a ratio was given instead.
+    pub fn percent(value: Decimal, region: Region) -> Result<SiteQuality, Error> {
+        if value > LEAST_SITE_QUALITY {
+            Ok(SiteQuality { percent: value, region })
+        } else {
+            Err(Error::InvalidSiteQuality)
+        }
+    }
+
+    /// The quality in percent.
+    pub const fn as_percent(self) -> Decimal {
+        self.percent
+    }
+
+    /// The region of the site.
+    pub const fn region(self) -> Region {
+        self.region
+    }
+}
+
 /// The version of the EEG a plant is governed by, derived from its dates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum Version {
     /// Commissioned before 01.08.2014: EEG 2000, 2004, 2009 or 2012.
@@ -150,6 +196,7 @@ pub struct Plant {
     pub(crate) tender: Option<Tender>,
     pub(crate) value: Option<Price>,
     pub(crate) smart_meter: Option<SmartMeter>,
+    pub(crate) site_quality: Option<SiteQuality>,
     pub(crate) threshold: Option<Kilowatt>,
     pub(crate) opt_in: Option<Date>,
     pub(crate) pilot_wind: bool,
@@ -166,6 +213,7 @@ impl Plant {
             tender: None,
             value: None,
             smart_meter: None,
+            site_quality: None,
             threshold: None,
             opt_in: None,
             pilot_wind: false,
@@ -179,7 +227,8 @@ impl Plant {
     }
 
     /// Its value was set in a tender: the bid date joins commissioning in choosing the law, the
-    /// award date chooses the market value, and the awarded value replaces any table.
+    /// award date chooses the market value, and the awarded value replaces any table. For
+    /// onshore wind the award is corrected by the site ([`Plant::with_site_quality`]).
     #[must_use]
     pub fn with_tender(mut self, tender: Tender) -> Plant {
         self.tender = Some(tender);
@@ -188,8 +237,8 @@ impl Plant {
 
     /// The anzulegender Wert, where the crate does not compute it: solar above 1 MW, solar
     /// commissioned before 2023, and every non-solar technology (whose statutory values blend
-    /// by the annual Bemessungsleistung, known only at settlement). A stated value replaces
-    /// the table.
+    /// by the annual Bemessungsleistung, known only at settlement). A stated value is final: it
+    /// replaces the table, and the award with its site correction.
     #[must_use]
     pub fn with_value(mut self, value: Price) -> Plant {
         self.value = Some(value);
@@ -204,15 +253,25 @@ impl Plant {
         self
     }
 
+    /// The site quality of a tendered onshore wind plant, which corrects its award (§ 36h).
+    ///
+    /// Pass the quality of the period asked about: the grid operator re-sets it from the actual
+    /// yield from the sixth, eleventh and sixteenth year on (§ 36h Abs. 2).
+    #[must_use]
+    pub fn with_site_quality(mut self, quality: SiteQuality) -> Plant {
+        self.site_quality = Some(quality);
+        self
+    }
+
     /// The capacity that counts when § 24 Abs. 1 groups this plant with earlier ones: the sum
     /// of this plant and the same kind of plants on the same site (building, plot or premises)
     /// commissioned within twelve consecutive months. Without it, the plant's own capacity —
     /// which is the law's default too.
     ///
-    /// It decides the size exemptions of § 51, the 100 kW limit of the feed-in tariff, the
-    /// 1 MW limit of the statutory solar value, and the bands of that value: this plant takes
-    /// the slice above the earlier plants. Ground-mounted plants are not grouped with building
-    /// plants, nor building plants behind different grid connection points.
+    /// It decides the size exemptions of § 51, the 100 kW limit between feed-in tariff and
+    /// Ausfallvergütung, the 1 MW limit of the statutory solar value, and the bands of that value:
+    /// this plant takes the slice above the earlier plants. Ground-mounted plants are not grouped
+    /// with building plants, nor building plants behind different grid connection points.
     #[must_use]
     #[doc(alias = "Anlagenzusammenfassung")]
     pub fn with_threshold_capacity(mut self, capacity: Kilowatt) -> Plant {
@@ -221,8 +280,8 @@ impl Plant {
     }
 
     /// The operator declared the current §§ 51, 51a applicable (§ 100 Abs. 47) on this date.
-    /// The declaration awaits EU state-aid approval: rules then fail with
-    /// [`Error::AwaitsStateAid`] rather than ignore it.
+    /// The declaration awaits EU state-aid approval: the value and the negative-price rule then
+    /// fail with [`Error::AwaitsStateAid`] rather than ignore it.
     #[must_use]
     pub fn with_opt_in(mut self, declared: Date) -> Plant {
         self.opt_in = Some(declared);

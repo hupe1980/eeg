@@ -16,7 +16,7 @@ text = "Plants of the same kind on one building, plot or site, commissioned with
 [[extra.terms]]
 term = "Ausfallvergütung"
 en = "fallback tariff"
-text = "A payment of the value less 20 % that any plant may fall back to for a limited time, for example when its direct marketer fails (§ 21 Abs. 1 Nr. 2, § 53 Abs. 3). eeg: `Plant::fallback_tariff`."
+text = "A payment of the value less 20 % that plants above 100 kW may fall back to for a limited time, for example when their direct marketer fails (§ 21 Abs. 1, § 53 Abs. 3). eeg: `Plant::fallback_tariff`."
 
 [[extra.terms]]
 term = "Bundesnetzagentur"
@@ -54,6 +54,11 @@ en = "bid date"
 text = "The deadline of a tender round. For tendered plants it chooses the law together with commissioning: the older regime applies if either date is before the cut. eeg: `Tender::bid_date`."
 
 [[extra.terms]]
+term = "Gütefaktor"
+en = "site quality"
+text = "The yield of an onshore wind site in percent of the reference yield. § 36h turns it into the correction factor (Korrekturfaktor) an award is multiplied by. eeg: `Plant::with_site_quality`, `SiteQuality`."
+
+[[extra.terms]]
 term = "Inbetriebnahme"
 en = "commissioning"
 text = "The date a plant first produced electricity from renewable energy, ready for operation. It chooses the version of the law, the negative-price rule and the degression step. eeg: `Plant::commissioned`."
@@ -74,6 +79,11 @@ en = "market premium"
 text = "What a plant in direct marketing receives on top of its market revenue: the value less the market value, never below zero (§ 23a, Anlage 1). eeg: `Plant::market_premium`."
 
 [[extra.terms]]
+term = "Mieterstromzuschlag"
+en = "tenant-electricity supplement"
+text = "A payment per kWh of solar electricity delivered to tenants in the building or its quarter without passing through a grid (§ 21 Abs. 3, § 48a). eeg: `Plant::tenant_supplement`."
+
+[[extra.terms]]
 term = "Monatsmarktwert (MW)"
 en = "monthly market value"
 text = "The month's market value of a technology. The premium of plants commissioned or awarded before 2023 is computed on it. eeg: `Period::Monthly`."
@@ -82,6 +92,11 @@ text = "The month's market value of a technology. The premium of plants commissi
 term = "negativer Spotmarktpreis"
 en = "negative spot price"
 text = "A negative day-ahead price in the German bidding zone. § 51 sets the value to zero for such periods; which periods count depends on the plant's version. Since delivery 1 October 2025 the day-ahead market trades quarter hours. eeg: `Rule::apply`."
+
+[[extra.terms]]
+term = "Südregion"
+en = "southern region"
+text = "The districts listed in Anlage 5 EEG 2023. Onshore wind awards there are corrected down to a site quality of 50 % instead of 60 %. eeg: `Region::South`."
 
 [[extra.terms]]
 term = "Teileinspeisung, Volleinspeisung"

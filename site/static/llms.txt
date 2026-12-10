@@ -1,15 +1,16 @@
 # eeg
 
-> eeg is a Rust library (no_std, no allocation, one dependency: rust_decimal) that encodes the German Renewable Energy Sources Act (Erneuerbare-Energien-Gesetz, EEG): the § 51 negative-price rule in every version still in force (none before 2016; six hours; four hours; the 2023 rule with a threshold by calendar year; every negative quarter hour from 25.02.2025), § 51b for tendered biogas, the § 51a extension, the EEG 2023 solar anzulegender Wert with § 49 degression and § 23c band blending, the feed-in tariff and Ausfallvergütung (§ 53), and the Marktprämie on the market value Anlage 1 assigns. Every answer is cited by paragraph and Fassung. Verified against the TSOs' per-slot negative-price tables (zero mismatches, January 2025 – October 2026) and every Bundesnetzagentur solar value 2023 – 2026. Licence: MIT OR Apache-2.0. Not legal advice.
+> eeg is a Rust library (no_std, no allocation, one dependency: rust_decimal) that encodes the German Renewable Energy Sources Act (Erneuerbare-Energien-Gesetz, EEG): the § 51 negative-price rule in every version still in force (none before 2016; six hours; four hours; the 2023 rule with a threshold by calendar year; every negative quarter hour from 25.02.2025), § 51b for tendered biogas, the end of support (§ 25, § 36i) with the § 51a extension, the EEG 2023 solar anzulegender Wert with § 49 degression and § 23c band blending, onshore wind awards with the § 36h site correction, the feed-in tariff and Ausfallvergütung (§ 53), the Mieterstromzuschlag (§ 48a), and the Marktprämie on the market value Anlage 1 assigns. Every answer is cited by paragraph and Fassung. Verified against the TSOs' per-slot negative-price tables since January 2025 (zero mismatches) and every Bundesnetzagentur solar value 2023 – 2026. Licence: MIT OR Apache-2.0. Not legal advice.
 
 ## Docs
 
 - [What the EEG pays](https://hupe1980.github.io/eeg/docs/what-the-eeg-pays/): the anzulegender Wert, feed-in tariff, market premium, versions of the law and the three dates that decide them
 - [Glossary](https://hupe1980.github.io/eeg/docs/glossary/): the German EEG terms in plain English (anzulegender Wert, Marktprämie, Gebotstermin, Fassung, Volllastviertelstunde, …) with the eeg API for each
 - [Getting started](https://hupe1980.github.io/eeg/docs/getting-started/): install; one program per role (installer, direct marketer, energy manager, grid operator)
-- [Negative prices: § 51](https://hupe1980.github.io/eeg/docs/negative-prices/): every version, exemptions, calendar hours from quarter-hour means, undetermined runs, windows, § 51a
-- [Values and premium](https://hupe1980.github.io/eeg/docs/values/): solar values, degression, band blending, deductions, market value basis
-- [Solar rates 2023 – 2026](https://hupe1980.github.io/eeg/docs/solar-rates/): every statutory solar anzulegender Wert and Einspeisevergütung by commissioning period, size band and feed-in type, as tables
+- [Negative prices: § 51](https://hupe1980.github.io/eeg/docs/negative-prices/): every version, exemptions, calendar hours from quarter-hour means, undetermined runs, windows, end of support and § 51a
+- [Values and premium](https://hupe1980.github.io/eeg/docs/values/): solar values, degression, band blending, onshore wind site correction, deductions, tenant supplement, market value basis
+- [Solar rates 2023 – 2026](https://hupe1980.github.io/eeg/docs/solar-rates/): every statutory solar anzulegender Wert, Einspeisevergütung and Mieterstromzuschlag by commissioning period, size band and feed-in type, as tables
+- [Scoreboard](https://hupe1980.github.io/eeg/docs/scoreboard/): eeg against the TSOs' § 51 tables, quarter hours compared, zeroed and differing, by version and month
 - [Answers and errors](https://hupe1980.github.io/eeg/docs/answers-and-errors/): Cited, Provision, missing facts, every error
 - [Coverage and verification](https://hupe1980.github.io/eeg/docs/coverage/): what is computed and how it is verified, what is left to the caller, the readings followed
 - [Security and correctness](https://hupe1980.github.io/eeg/docs/security/): threats and answers

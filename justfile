@@ -18,6 +18,7 @@ doctor:
     check "wasm32 target"     "rustup target list --installed | grep -q wasm32-unknown-unknown" "rustup target add wasm32-unknown-unknown"
     check "cargo-deny"        "cargo deny --version"              "cargo install --locked cargo-deny"
     check "cargo-hack"        "cargo hack --version"              "cargo install --locked cargo-hack"
+    check "python3 (refresh)" "python3 -c 'import zoneinfo'"      "https://www.python.org"
     check "zola (docs site)"  "zola --version"                    "https://www.getzola.org/documentation/getting-started/installation/"
     [ $missing = 0 ] && echo "all tools present"
 
@@ -51,6 +52,7 @@ examples:
     cargo run --example premium
     cargo run --example tomorrow
     cargo run --example settle_month
+    cargo run --example support_end
 
 deny:
     cargo deny check
@@ -58,6 +60,13 @@ deny:
 # The declared minimum toolchain builds the library with every feature.
 msrv:
     cargo +1.85 build --lib --all-features
+
+# The TSOs' tables and the prices up to today, and the scoreboard page from them. By hand, once
+# the TSOs have published a month; review the diff.
+refresh:
+    python3 -I tests/data/refresh.py
+    EEG_BLESS=1 cargo test --all-features --test tso_replay
+    git diff --stat -- tests/data site/content/docs/scoreboard.md
 
 # The documentation site, served with live reload.
 site:
