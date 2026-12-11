@@ -1,9 +1,9 @@
 [package]
 name = "eeg"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.85"
-description = "German Renewable Energy Sources Act (EEG): § 51 negative prices in every version, solar and onshore wind values, feed-in tariffs, market premium, end of support. Exact, no_std, cited by paragraph"
+description = "German Renewable Energy Sources Act (EEG): § 51 negative prices in every version, solar feed-in tariffs and values since 2014, onshore wind, market premium, end of support. Exact, no_std, cited by paragraph"
 documentation = "https://docs.rs/eeg"
 homepage = "https://hupe1980.github.io/eeg/"
 repository = "https://github.com/hupe1980/eeg"

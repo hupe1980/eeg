@@ -1,5 +1,5 @@
-Test fixtures, not part of the published crate. Each file runs from the date of its first line
-to the date of its last.
+Test fixtures, not part of the published crate. The price and TSO files run from the
+date of their first line to the date of their last.
 
 prices.csv
   Day-ahead auction prices, bidding zone DE-LU, quarter-hourly, retrieved 2026-12-10.
@@ -15,4 +15,9 @@ nt_*.txt
   pays ("Ja") or not ("Nein"). Reformatted to one line per Berlin calendar day. Used as a test
   oracle only.
 
-refresh.py downloads and rebuilds all of them.
+refresh.py downloads and rebuilds these.
+
+bnetza/solar-archive.csv
+  Solar values, feed-in tariffs and Mieterstromzuschläge for commissioning 08/2014 – 12/2022,
+  rounded to two places as published, read from the 36 workbooks of the Bundesnetzagentur's archive
+  of EEG rates, retrieved 2026-12-11 (its address is in extract.py). Used as a test oracle only. bnetza/extract.py downloads and rebuilds it.

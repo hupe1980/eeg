@@ -2,6 +2,9 @@
 title = "Answers and errors"
 description = "Cited answers and their basis, the facts a plant may need, and every error eeg returns with what to do about it."
 weight = 50
+
+[extra]
+search_title = "eeg API: cited answers, missing facts and errors"
 +++
 
 ## Cited answers
@@ -43,13 +46,13 @@ for fact in plant.missing_facts() {
 
 | Error | Means | Do |
 |---|---|---|
-| `NoData { subject, date }` | no law or table covers the date: commissioning from 2027, solar values before 2023, EEG 2014 tariffs, the end of support of tendered biomass | state the value yourself where possible |
+| `NoData { subject, date }` | no law or table covers the date: commissioning from 2027, solar values before 08/2014, Mieterstromzuschläge before 2021, EEG 2014 tariffs of other technologies, the end of support of tendered biomass | state the value yourself where possible |
 | `MissingFact { fact, basis }` | a rule needs an unstated fact | ask for it |
 | `AwaitsStateAid { basis }` | the provision awaits EU approval (the § 100 Abs. 47 opt-in) | the declaration has no effect before the approval |
 | `NotEntitled { basis }` | the law grants no such payment (feed-in tariff above 100 kW or for tendered plants, Ausfallvergütung up to 100 kW, Mieterstromzuschlag with full feed-in) | use another payment |
 | `Gap`, `Duplicate`, `Unsorted`, `Misaligned`, `Resolution` | the price series is malformed at the named position | split or fix the series there |
 | `InvalidDate`, `InvalidDateText`, `InvalidCapacity`, `InvalidTime` | an input is not a value | fix the input |
 | `InvalidSiteQuality` | 2 % or less: a ratio was given | pass percent: 75, not 0.75 |
-| `Overflow` | a sum left the range of a decimal | — |
+| `Overflow` | the result is beyond the range of a decimal | check the unit of the input |
 
 Every error's `Display` names the date, fact, position or paragraph.

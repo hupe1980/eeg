@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 (2026-12-11)
+
+**Fixed**
+
+- The hour mean is compared exactly in every order of the prices. Values mixing more than
+  25 decimal places with large amounts could be paid or zeroed wrongly; market prices were not
+  affected.
+- `Classification::sum_over` is exact in every order and fails with `Error::Overflow` only if
+  the total does.
+
+**Added**
+
+- Solar values and feed-in tariffs for commissioning 08/2014 – 12/2022, with the size limit,
+  degression and deduction of each law: `applicable_value`, `feed_in_tariff`, and with them
+  `fallback_tariff` (from EEG 2017) and `market_premium`.
+- The Mieterstromzuschlag for commissioning in 2021 and 2022.
+- `Subject::TenantSupplement`.
+
+**Changed**
+
+- Those plants were `Error::NoData`. It remains for solar before 08/2014 and tenant supplements
+  before 2021.
+- A plant with full feed-in is refused the Mieterstromzuschlag citing § 21 Abs. 3.
+
 ## 0.2.1 (2026-12-10)
 
 - The documentation builds on docs.rs.

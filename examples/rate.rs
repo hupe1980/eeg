@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let kw = Kilowatt::new(kw.ok_or("--kw is required")?)?;
     let plant = Plant::solar(kind, kw, since.ok_or("--since YYYY-MM-DD is required")?);
 
-    println!("{:<20} {:.4}", "anzulegender Wert", plant.applicable_value()?);
+    show("anzulegender Wert", plant.applicable_value());
     show("feed-in tariff", plant.feed_in_tariff());
     show("Ausfallvergütung", plant.fallback_tariff());
     show("Mieterstromzuschlag", plant.tenant_supplement());

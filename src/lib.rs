@@ -5,8 +5,8 @@
 //!   hours, the 2023 rule whose threshold moves with the calendar year, every quarter hour
 //!   from 25.02.2025) and § 51b for tendered biogas: [`Plant::negative_price_rule`],
 //!   [`Rule::apply`].
-//! - **Values** — the EEG 2023 solar anzulegender Wert with the § 49 degression, § 23c
-//!   blending and § 24 grouping, onshore wind awards corrected by the site (§ 36h), the feed-in
+//! - **Values** — the solar anzulegender Wert for commissioning since 08/2014 with degression,
+//!   size bands and grouping, onshore wind awards corrected by the site (§ 36h), the feed-in
 //!   tariff, the Ausfallvergütung and the Mieterstromzuschlag: [`Plant::applicable_value`],
 //!   [`Plant::feed_in_tariff`], [`Plant::fallback_tariff`], [`Plant::tenant_supplement`].
 //! - **End of support** — the regular end (§ 25) and the § 51a extension:
@@ -66,6 +66,7 @@
 
 mod data;
 mod error;
+mod exact;
 mod interop;
 mod negative_prices;
 mod plant;

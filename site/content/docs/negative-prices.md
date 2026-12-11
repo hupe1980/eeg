@@ -85,7 +85,7 @@ Settle a month by passing it with a day either side:
 | `zeroed_quarter_hours()`, `undetermined_quarter_hours()` | counts in the window |
 | `affected_days()` | Berlin days with a zeroed quarter hour: in a month paid the Ausfallvergütung, § 51 Abs. 3 cuts 5 % per such day unless the energy fed in is reported |
 | `runs()` | the zeroed and undetermined stretches |
-| `sum_over(quantities)` | Σ of a per-quarter-hour quantity over zeroed quarter hours |
+| `sum_over(quantities)` | Σ of a per-quarter-hour quantity over zeroed quarter hours, exact in any order |
 
 ## When support ends: § 25 and § 51a
 

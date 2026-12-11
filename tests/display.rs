@@ -84,18 +84,22 @@ fn rules_cite_the_paragraph_of_the_day() {
 fn every_error_names_what_to_fix() {
     let q = QuarterHour::start_of(d(2026, 3, 1)) + 41;
     let p = eeg::Provision { law: eeg::Law::Eeg2023, fassung: None, para: "§ 51 Abs. 2 Nr. 1" };
-    let cases: [(Error, &str); 14] = [
+    let cases: [(Error, &str); 15] = [
         (
             Error::NoData { subject: Subject::Law, date: d(2027, 1, 2) },
             "no data for 2027-01-02: the law for plants commissioned from 2027-01-01 (EEG 2023 support ends 2026-12-31; its successor is not promulgated)",
         ),
         (
-            Error::NoData { subject: Subject::SolarValue, date: d(2022, 6, 1) },
-            "no data for 2022-06-01: statutory solar values outside commissioning 2023-01-01 – 2026-12-31",
+            Error::NoData { subject: Subject::SolarValue, date: d(2014, 7, 31) },
+            "no data for 2014-07-31: statutory solar values before 2014-08-01",
+        ),
+        (
+            Error::NoData { subject: Subject::TenantSupplement, date: d(2020, 12, 31) },
+            "no data for 2020-12-31: tenant supplements (Mieterstromzuschlag) before 2021-01-01",
         ),
         (
             Error::NoData { subject: Subject::Tariff, date: d(2015, 6, 1) },
-            "no data for 2015-06-01: feed-in tariffs under EEG 2014 and earlier",
+            "no data for 2015-06-01: tariffs under EEG 2014 and earlier, except the feed-in tariff of the statutory solar value since 2014-08-01",
         ),
         (
             Error::MissingFact { fact: Fact::SmartMeter, basis: p },

@@ -31,8 +31,8 @@ value = "0"
 label = "mismatched slots against the TSOs' § 51 tables since January 2025"
 
 [[extra.stats]]
-value = "98 / 98"
-label = "Bundesnetzagentur solar values and tenant supplements 2023 – 2026 reproduced"
+value = "1,016"
+label = "Bundesnetzagentur solar values, feed-in tariffs and tenant supplements since August 2014 reproduced"
 
 [[extra.stats]]
 value = "4 + 1"
@@ -49,6 +49,10 @@ a = "The Erneuerbare-Energien-Gesetz (Renewable Energy Sources Act) is the Germa
 [[extra.faq]]
 q = "What is the feed-in tariff for a solar plant commissioned in 2026?"
 a = "For a rooftop plant with partial feed-in commissioned 1 August – 31 December 2026: 7.70 ct/kWh up to 10 kW, 6.66 ct/kWh for the part from 10 to 40 kW and 5.44 ct/kWh from 40 to 100 kW. With full feed-in: 12.22 ct/kWh up to 10 kW and 10.24 ct/kWh from 10 to 100 kW."
+
+[[extra.faq]]
+q = "What is the feed-in tariff for an older solar plant?"
+a = "The rate of its commissioning month, for 20 years. A rooftop plant up to 10 kW gets 12.56 ct/kWh if commissioned in January 2015, 12.20 in March 2018, 11.47 in January 2019, 8.16 in January 2021 and 8.20 in December 2022. The solar rates page lists every month since August 2014."
 
 [[extra.faq]]
 q = "Which negative-price rule applies to my plant?"

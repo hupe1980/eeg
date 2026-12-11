@@ -42,7 +42,8 @@ impl Technology {
 #[non_exhaustive]
 pub enum Solar {
     /// On, at or in a building or noise barrier (§ 48 Abs. 2). `full_feed_in`: the operator
-    /// told the grid operator before commissioning that all electricity is fed in (§ 48 Abs. 2a).
+    /// told the grid operator before commissioning that all electricity is fed in (§ 48 Abs. 2a);
+    /// it is paid more from 2022-07-30.
     #[doc(alias = "Gebäudeanlage")]
     Building {
         /// Volleinspeisung declared under § 48 Abs. 2a.
@@ -235,9 +236,9 @@ impl Plant {
         self
     }
 
-    /// The anzulegender Wert, where the crate does not compute it: solar above 1 MW, solar
-    /// commissioned before 2023, and every non-solar technology (whose statutory values blend
-    /// by the annual Bemessungsleistung, known only at settlement). A stated value is final: it
+    /// The anzulegender Wert, where the crate does not compute it: solar above the size limit of
+    /// its law or commissioned before 2014-08-01, and every non-solar technology (whose statutory
+    /// values blend by the annual Bemessungsleistung, known only at settlement). A stated value is final: it
     /// replaces the table, and the award with its site correction.
     #[must_use]
     pub fn with_value(mut self, value: Price) -> Plant {
@@ -269,7 +270,7 @@ impl Plant {
     /// which is the law's default too.
     ///
     /// It decides the size exemptions of § 51, the 100 kW limit between feed-in tariff and
-    /// Ausfallvergütung, the 1 MW limit of the statutory solar value, and the bands of that value:
+    /// Ausfallvergütung, the size limit of the statutory solar value, and the bands of that value:
     /// this plant takes the slice above the earlier plants. Ground-mounted plants are not grouped
     /// with building plants, nor building plants behind different grid connection points.
     #[must_use]

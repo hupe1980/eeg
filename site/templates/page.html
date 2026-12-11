@@ -30,6 +30,7 @@
       "url": {{ page.permalink | json_encode | safe }},
       "inLanguage": "en",
       "spatialCoverage": "Germany",
+      {% if page.extra.covers %}"temporalCoverage": {{ page.extra.covers | json_encode | safe }},{% endif %}
       "dateModified": {{ config.extra.reviewed | json_encode | safe }},
       "isAccessibleForFree": true,
       "license": "https://spdx.org/licenses/MIT.html",

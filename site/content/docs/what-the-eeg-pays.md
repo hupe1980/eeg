@@ -13,7 +13,7 @@ EEG payments derive from the plant's **anzulegender Wert** (the applicable value
 
 | Payment | Who | Amount |
 |---|---|---|
-| Feed-in tariff (Einspeisevergütung) | statutory plants up to 100 kW | the value less 0.4 ct/kWh (solar, wind) or 0.2 ct/kWh |
+| Feed-in tariff (Einspeisevergütung) | statutory plants up to 100 kW (500 kW if commissioned before 2016) | the value less 0.4 ct/kWh (solar, wind) or 0.2 ct/kWh |
 | Market premium (Marktprämie) | plants in direct marketing | the value less the market value, never below zero |
 | Ausfallvergütung | plants above 100 kW, for a limited time | the value less 20 % |
 | Tenant supplement (Mieterstromzuschlag) | building solar, on electricity delivered to tenants | its own value (§ 48a) |
@@ -45,7 +45,7 @@ is an EEG 2021 plant.
 
 | Figure | Published by | eeg |
 |---|---|---|
-| Solar values per half year | Bundesnetzagentur | computes them; reproduces every published value since 2023 |
+| Solar values per half year | Bundesnetzagentur | computes them; reproduces the published ones since 08/2014 |
 | Which hours pay nothing | the TSOs, on netztransparenz.de, per § 51 version | computes them from your prices; reproduces every slot since January 2025 ([scoreboard](@/docs/scoreboard.md)) |
 | Market values (MW, JW) | the TSOs, on netztransparenz.de | you pass them in |
 | Day-ahead prices | EPEX SPOT; free copies on SMARD.de and ENTSO-E | you pass them in |

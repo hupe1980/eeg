@@ -5,7 +5,7 @@ Guidance for coding agents (and people) working on `eeg`.
 ## What this is
 
 The rules of the German Renewable Energy Sources Act (EEG) as a `no_std` Rust library: § 51
-negative prices in every version, § 51b, EEG 2023 solar values, § 36h onshore wind awards, § 53
+negative prices in every version, § 51b, solar values since 08/2014, § 36h onshore wind awards, § 53
 deductions, § 48a, the market premium, the support period and § 51a. One crate, one dependency (`rust_decimal`).
 
 | Path | What |
@@ -15,14 +15,16 @@ deductions, § 48a, the market premium, the support period and § 51a. One crate
 | `src/support.rs` | the end of support: § 25, § 36i, § 51a |
 | `src/value.rs` | values, § 36h, deductions, § 48a, market value basis, premium |
 | `src/data.rs` | every table, cut-off date and provision — a new publication changes this file |
+| `src/exact.rs` | sums of decimals without rounding on the way |
 | `src/provision.rs`, `src/error.rs` | citations; the one error type |
 | `src/time.rs`, `src/unit.rs` | `Date`, `QuarterHour` (Berlin calendar), `Price`, `Kilowatt` |
 | `tests/tso_replay.rs` | SMARD prices since 2025 against the TSOs' § 51 tables, slot by slot; the scoreboard page |
-| `tests/values.rs` | every Bundesnetzagentur solar value and supplement since 2023, every § 36h factor |
+| `tests/values.rs` | every Bundesnetzagentur solar value, tariff and supplement since 08/2014, every § 36h factor; the rates page |
+| `tests/exact.rs` | sums of extreme decimals in every order against a digit-by-digit sum |
 | `tests/negative_prices.rs` | worked cases for each version and the edge cases |
 | `tests/support.rs` | support periods and the § 51a extension |
 | `tests/properties.rs`, `tests/display.rs` | no panics, monotonicity, windows; every message |
-| `tests/data/` | the replay fixtures, their `NOTICE` and `refresh.py` |
+| `tests/data/` | the replay fixtures with `refresh.py`, the rate archive with `bnetza/extract.py`, their `NOTICE` |
 | `site/` | the documentation site (Zola) |
 
 ## Commands

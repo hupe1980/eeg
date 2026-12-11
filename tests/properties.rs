@@ -3,8 +3,8 @@
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
-    Date, Fuel, Kilowatt, Plant, Price, QuarterHour, Region, SiteQuality, SmartMeter, Solar, Status,
-    Technology, Tender,
+    Date, Fact, Fuel, Kilowatt, Law, Plant, Price, QuarterHour, Region, SiteQuality, SmartMeter, Solar,
+    Status, Technology, Tender,
 };
 use proptest::prelude::*;
 
@@ -110,6 +110,38 @@ proptest! {
             let _ = (plant.missing_facts().count(), plant.support_end());
             let _ = plant.extension(&[(y, u32::MAX), (i32::MAX, 1), (i32::MIN, 1)]);
         }
+    }
+
+    /// Every solar plant since EEG 2014 up to the statute's size limit has a value, its bases all
+    /// fit, and the rates relate as the law has them.
+    #[test]
+    fn solar_rates_since_2014(
+        month in 0i32..149, day in 1u8..=28, watts in 1i64..12_000_000, before in 0i64..200_000, kind in 0..3,
+    ) {
+        let (y, m) = (2014 + (month + 7) / 12, ((month + 7) % 12) as u8 + 1);
+        let commissioned = Date::ymd(y, m, day).unwrap();
+        let kw = |w| Kilowatt::new(Decimal::new(w, 3)).unwrap();
+        let plant = |kind| Plant::solar(kind, kw(watts), commissioned).with_threshold_capacity(kw(watts + before));
+        let (partial, full) = (Solar::Building { full_feed_in: false }, Solar::Building { full_feed_in: true });
+        let plant_of_kind = plant([partial, full, Solar::Other][kind as usize]);
+        let Ok(value) = plant_of_kind.applicable_value() else {
+            let asks = plant_of_kind.missing_facts().any(|f| f == Fact::ApplicableValue);
+            prop_assert!(asks);
+            return Ok(());
+        };
+        let ct = value.value().as_ct_per_kwh();
+        prop_assert!(Decimal::from(4) < ct && ct < Decimal::from(14), "{}", value);
+        if let (Ok(partial), Ok(full)) = (plant(partial).applicable_value(), plant(full).applicable_value()) {
+            prop_assert!(partial.value() <= full.value());
+        }
+        if let Ok(tariff) = plant_of_kind.feed_in_tariff() {
+            let deducted = ct - tariff.value().as_ct_per_kwh();
+            prop_assert!((Decimal::new(35, 2)..=Decimal::new(40, 2)).contains(&deducted), "{}", deducted);
+        }
+        // Anlage 1 is cited last: nothing was dropped.
+        let premium = plant_of_kind.market_premium(Price::ZERO).unwrap();
+        prop_assert!(premium.basis().cites(Law::Eeg2023, "Anlage 1 Nr. 2"));
+        prop_assert!(y >= 2023 || premium.basis().cites(Law::Eeg2023, "§ 100 Abs. 43"));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use core::ops::Range;
 use rust_decimal::Decimal;
 
 use crate::data::*;
+use crate::exact::Sum;
 use crate::plant::{Fuel, SmartMeter, Technology};
 use crate::provision::{Basis, Provision};
 use crate::time::{HOUR, QH};
@@ -546,20 +547,22 @@ impl<'a> Classification<'a> {
     /// The sum of a per-quarter-hour quantity (kWh fed in, say) over the zeroed quarter hours
     /// of the window. Quantities outside the window are ignored; check
     /// [`undetermined_quarter_hours`](Self::undetermined_quarter_hours) before settling.
-    /// Fails with [`Error::Overflow`] if the sum leaves the range of a decimal.
+    ///
+    /// Exact and the same in every order; only a total with more digits than a decimal holds is
+    /// rounded, once. [`Error::Overflow`] if the total is out of the range of a decimal.
     pub fn sum_over(
         &self,
         quantities: impl IntoIterator<Item = (QuarterHour, Decimal)>,
     ) -> Result<Decimal, Error> {
         let mut cache = None;
-        let mut total = Decimal::ZERO;
+        let mut total = Sum::default();
         for (q, amount) in quantities {
             let off = q.index() - self.start;
             if (self.from..self.to).contains(&off) && self.status_at(off, &mut cache) == Status::Zeroed {
-                total = total.checked_add(amount).ok_or(Error::Overflow)?;
+                total = total.add(amount).ok_or(Error::Overflow)?;
             }
         }
-        Ok(total)
+        total.to_decimal().ok_or(Error::Overflow)
     }
 
     fn price_at(&self, off: i64) -> Decimal {
@@ -574,8 +577,9 @@ impl<'a> Classification<'a> {
         if hour_off < 0 || hour_off + 4 > self.len {
             return None;
         }
-        let mut v = [0, 1, 2, 3].map(|k| self.price_at(hour_off + k));
-        Some(cmp_sum4(&mut v, limit))
+        // The sum against four times the limit: no division, nothing rounded. Five terms fit.
+        let excess = Sum::default().add(limit * Decimal::from(-4))?;
+        (0..4).try_fold(excess, |sum, k| sum.add(self.price_at(hour_off + k))).map(Sum::sign)
     }
 
     fn status_at(&self, off: i64, cache: &mut Option<Cached>) -> Status {
@@ -643,22 +647,5 @@ impl<'a> Classification<'a> {
         };
         *cache = Some(Cached { lo, hi: hi + 4, status });
         status
-    }
-}
-
-/// How the exact sum of four prices compares to four times `limit`, on any input. A positive
-/// and a negative term are combined first — their sum cannot overflow — so what remains shares
-/// one sign; if its sum still overflows, it lies beyond every limit.
-fn cmp_sum4(v: &mut [Decimal; 4], limit: Decimal) -> Ordering {
-    let positive = |x: &Decimal| x.is_sign_positive() && !x.is_zero();
-    let negative = |x: &Decimal| x.is_sign_negative() && !x.is_zero();
-    while let (Some(i), Some(j)) = (v.iter().position(positive), v.iter().position(negative)) {
-        v[i] += v[j];
-        v[j] = Decimal::ZERO;
-    }
-    match v.iter().try_fold(Decimal::ZERO, |acc, x| acc.checked_add(*x)) {
-        Some(sum) => sum.cmp(&(limit * Decimal::from(4))),
-        None if v.iter().any(positive) => Ordering::Greater,
-        None => Ordering::Less,
     }
 }

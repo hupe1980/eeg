@@ -107,7 +107,7 @@
     <h2 id="why">Built for money that has to be right</h2>
     <div class="grid features">
       <div class="card"><h3>Every version</h3><p>A 2018 plant, a 2023 plant and a 2025 plant fall under different negative-price rules in the same hour. eeg applies each plant's own, by commissioning and bid date.</p></div>
-      <div class="card"><h3>Reproduced, not read</h3><p>Compared slot by slot with the TSOs' tables since January 2025: <a href="{{ get_url(path='@/docs/scoreboard.md') }}">zero differences</a>. Every Bundesnetzagentur solar value 2023 – 2026, exactly.</p></div>
+      <div class="card"><h3>Reproduced, not read</h3><p>Compared slot by slot with the TSOs' tables since January 2025: <a href="{{ get_url(path='@/docs/scoreboard.md') }}">zero differences</a>. The Bundesnetzagentur's <a href="{{ get_url(path='@/docs/solar-rates.md') }}">solar rates</a> since August 2014, to the cent.</p></div>
       <div class="card"><h3>Exact</h3><p>Decimals with a unit, never floats; rounding only where the statute rounds. A float mean gets real hours wrong whose mean is exactly zero.</p></div>
       <div class="card"><h3>No defaults</h3><p>A rule that needs a fact you did not state fails naming it. <code>plant.missing_facts()</code> lists them all up front, for a form.</p></div>
       <div class="card"><h3>Never a guess</h3><p>A run of negative hours at the edge of your prices is <em>undetermined</em>, not paid. A plant without a promulgated law is refused by name.</p></div>

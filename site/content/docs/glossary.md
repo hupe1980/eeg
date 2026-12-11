@@ -34,7 +34,7 @@ text = "The body that resolves disputes on applying the EEG and publishes recomm
 [[extra.terms]]
 term = "Degression (Absenkung)"
 en = "degression"
-text = "The statutory solar values fall by 1 % on each 1 February and 1 August from 2024 (§ 49 Abs. 1), for plants commissioned from that date. The steps chain unrounded; the result is rounded once to two places."
+text = "The later a solar plant is commissioned, the lower its statutory value: in monthly steps until January 2023, by 1 % on each 1 February and 1 August from 2024 (§ 49). The steps chain unrounded; the result is rounded once to two places."
 
 [[extra.terms]]
 term = "Direktvermarktung"

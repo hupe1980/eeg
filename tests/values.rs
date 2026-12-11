@@ -1,11 +1,12 @@
-//! The anzulegender Wert, its deductions and the market premium, against the Bundesnetzagentur's
-//! published rates (`VergSaetzeAug26bisDez26.xlsx`, the full chain from 01.01.2023) and the
-//! worked cases.
+//! The anzulegender Wert, its deductions and the market premium, against every rate the
+//! Bundesnetzagentur has published since 08/2014 (to 12/2022 from its archive,
+//! `data/bnetza/solar-archive.csv`; from 2023 the tables below, read from
+//! `VergSaetzeAug26bisDez26.xlsx`) and the worked cases.
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
-    Date, Error, Fact, Kilowatt, Law, Period, Plant, Price, Region, Series, SiteQuality, Solar, Subject,
-    Technology, Tender,
+    Date, Error, Fact, Kilowatt, Law, Period, Plant, Price, QuarterHour, Region, Series, SiteQuality, Solar,
+    Subject, Technology, Tender,
 };
 use rust_decimal_macros::dec;
 
@@ -317,13 +318,17 @@ fn plants_without_a_tenant_supplement() {
     assert_eq!(error(Solar::Other, dec!(10), day), "not entitled under § 21 Abs. 3 EEG 2023");
     assert_eq!(
         error(Solar::Building { full_feed_in: true }, dec!(10), day),
-        "not entitled under § 48 Abs. 2a EEG 2023"
+        "not entitled under § 21 Abs. 3 EEG 2023"
     );
     assert_eq!(error(building, dec!(1000.1), day), "not entitled under § 48a EEG 2023");
-    assert!(matches!(
-        Plant::solar(building, kw(dec!(10)), d(2022, 12, 31)).tenant_supplement(),
-        Err(Error::NoData { subject: Subject::SolarValue, .. })
-    ));
+    // EEG 2021 stopped at 100 kW, EEG 2023 stops at 1 MW.
+    assert_eq!(error(building, dec!(100.1), d(2022, 12, 31)), "not entitled under § 21 Abs. 3 EEG 2021");
+    assert_eq!(error(Solar::Other, dec!(10), d(2022, 12, 31)), "not entitled under § 21 Abs. 3 EEG 2021");
+    assert!(Plant::solar(building, kw(dec!(100.1)), d(2023, 1, 1)).tenant_supplement().is_ok());
+    assert_eq!(
+        Plant::solar(building, kw(dec!(10)), d(2020, 12, 31)).tenant_supplement(),
+        Err(Error::NoData { subject: Subject::TenantSupplement, date: d(2020, 12, 31) })
+    );
 }
 
 #[test]
@@ -345,13 +350,127 @@ fn large_solar_needs_its_value() {
     assert_eq!(stated.applicable_value().unwrap().into_value(), ct(dec!(4.6)));
 }
 
+/// Every solar value, feed-in tariff and Mieterstromzuschlag published for commissioning 08/2014 to
+/// 12/2022, on the first and the last day it applies.
 #[test]
-fn solar_before_2023_is_not_tabled() {
-    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2022, 6, 1));
+fn every_rate_of_the_archive() {
+    let (mut cells, mut refused) = (0, 0);
+    for line in include_str!("data/bnetza/solar-archive.csv").lines().skip(1) {
+        let [table, feed_in, from, band, published] = line.split(',').collect::<Vec<_>>()[..] else {
+            panic!("{line}")
+        };
+        let from: Date = from.parse().unwrap();
+        let published: Decimal = published.parse().unwrap();
+        let building = Solar::Building { full_feed_in: feed_in == "full" };
+        let kind = if band == "other" { Solar::Other } else { building };
+        // One kilowatt at the top of the band: the plants before it fill the rest (§ 24 Abs. 1).
+        let top = band.parse().unwrap_or(Decimal::ONE);
+        // EEG 2021 published the third supplement up to 750 kW but paid it up to 100 kW.
+        let top = if table == "supplement" { top.min(dec!(100)) } else { top };
+        let month_end = QuarterHour::start_of(if from.month() == 12 {
+            d(from.year() + 1, 1, 1)
+        } else {
+            d(from.year(), from.month() + 1, 1)
+        }) + -1;
+        let last = if (from.year(), from.month(), from.day()) == (2022, 7, 1) {
+            d(2022, 7, 29)
+        } else {
+            month_end.berlin_date()
+        };
+        for day in [from, last] {
+            let plant = Plant::solar(kind, kw(Decimal::ONE), day).with_threshold_capacity(kw(top));
+            let computed = match table {
+                "value" => plant.applicable_value(),
+                "tariff" => plant.feed_in_tariff(),
+                "supplement" => plant.tenant_supplement(),
+                _ => panic!("{line}"),
+            };
+            // Still published for plants on other structures; ground-mounted ones had lost it.
+            if kind == Solar::Other && (d(2015, 9, 1)..d(2017, 1, 1)).contains(&day) {
+                assert!(computed.is_err(), "{day}: {line}");
+                refused += 1;
+            } else {
+                assert_eq!(computed.unwrap().into_value(), ct(published), "{day}: {line}");
+                cells += 1;
+            }
+        }
+    }
+    assert_eq!((cells, refused), (2 * 918, 2 * 32));
+}
+
+#[test]
+fn earlier_laws_are_cited_as_they_stood() {
+    let roof = |cap, day| Plant::solar(Solar::Building { full_feed_in: false }, kw(cap), day);
+    let plant = roof(dec!(30), d(2015, 6, 1)).with_threshold_capacity(kw(dec!(35)));
     assert_eq!(
-        plant.applicable_value(),
-        Err(Error::NoData { subject: Subject::SolarValue, date: d(2022, 6, 1) })
+        plant.applicable_value().unwrap().basis().to_string(),
+        "§ 51 Abs. 2 EEG 2014 · § 31 EEG 2014 · § 32 Abs. 1 EEG 2014 · § 23 Abs. 2 Nr. 1 EEG 2014"
     );
+    let cite = |day: Date| roof(dec!(60), day).applicable_value().unwrap().to_string();
+    assert_eq!(cite(d(2018, 3, 1)), "11.9050 ct/kWh — § 48 Abs. 2 EEG 2017 · § 49 EEG 2017 · § 23c EEG 2017");
+    // The Bundesnetzagentur's example for 100 kW on 01.01.2021: 7.327.
+    assert_eq!(
+        roof(dec!(100), d(2021, 1, 1)).applicable_value().unwrap().to_string(),
+        "7.3270 ct/kWh — § 48 Abs. 2 EEG 2021 · § 23d EEG 2021"
+    );
+    assert_eq!(
+        roof(dec!(10), d(2022, 7, 30)).applicable_value().unwrap().to_string(),
+        "8.60 ct/kWh — § 100 Abs. 14 EEG 2021"
+    );
+    assert_eq!(
+        roof(dec!(9), d(2015, 1, 1)).feed_in_tariff().unwrap().to_string(),
+        "12.56 ct/kWh — § 51 Abs. 2 EEG 2014 · § 31 EEG 2014 · § 37 Abs. 2 EEG 2014 · § 37 Abs. 3 EEG 2014"
+    );
+    for (day, law, paragraphs) in [
+        (d(2015, 6, 1), Law::Eeg2014, ["§ 51 Abs. 2", "§ 37 Abs. 2", "§ 37 Abs. 3"]),
+        (d(2018, 6, 1), Law::Eeg2017, ["§ 48 Abs. 2", "§ 21 Abs. 1 Nr. 1", "§ 53 Abs. 1"]),
+        (d(2021, 6, 1), Law::Eeg2021, ["§ 48 Abs. 2", "§ 21 Abs. 1 Nr. 1", "§ 53 Abs. 1"]),
+        (d(2022, 8, 1), Law::Eeg2021, ["§ 100 Abs. 14", "§ 21 Abs. 1 Nr. 1", "§ 53 Abs. 1"]),
+    ] {
+        let tariff = roof(dec!(10), day).feed_in_tariff().unwrap();
+        assert!(paragraphs.iter().all(|para| tariff.basis().cites(law, para)), "{day}: {tariff}");
+        assert!(tariff.basis().iter().all(|p| p.law == law), "{day}: {tariff}");
+    }
+    assert_eq!(
+        roof(dec!(10), d(2021, 2, 1)).tenant_supplement().unwrap().to_string(),
+        "3.74 ct/kWh — § 21 Abs. 3 EEG 2021 · § 48a EEG 2021 · § 49 EEG 2021"
+    );
+}
+
+/// Each law's size limit, on both sides and on the days it changes.
+#[test]
+fn statutory_solar_values_end_where_the_law_ends_them() {
+    let building = Solar::Building { full_feed_in: false };
+    let needs = |kind, cap, day| match Plant::solar(kind, kw(cap), day).applicable_value() {
+        Ok(_) => None,
+        Err(Error::MissingFact { fact: Fact::ApplicableValue, basis }) => Some(basis.to_string()),
+        Err(e) => panic!("{e}"),
+    };
+    for (day, limit, basis) in [
+        (d(2014, 8, 1), dec!(10000), "§ 51 EEG 2014"),
+        (d(2016, 12, 31), dec!(10000), "§ 51 EEG 2014"),
+        (d(2017, 1, 1), dec!(750), "§ 22 Abs. 3 EEG 2017"),
+        (d(2020, 12, 31), dec!(750), "§ 22 Abs. 3 EEG 2017"),
+        (d(2021, 1, 1), dec!(750), "§ 22 Abs. 3 EEG 2021"),
+        (d(2022, 12, 31), dec!(750), "§ 22 Abs. 3 EEG 2021"),
+        (d(2023, 1, 1), dec!(1000), "§ 22 Abs. 3 EEG 2023"),
+    ] {
+        for full_feed_in in [false, true] {
+            let kind = Solar::Building { full_feed_in };
+            assert_eq!(needs(kind, limit, day), None, "{day}");
+            assert_eq!(needs(kind, limit + dec!(0.01), day).as_deref(), Some(basis), "{day}");
+        }
+    }
+    // Ground-mounted plants lost the statutory value with the first tender and regained it in 2017.
+    assert_eq!(needs(Solar::Other, dec!(10000), d(2015, 8, 31)), None);
+    for day in [d(2015, 9, 1), d(2016, 12, 31)] {
+        assert_eq!(needs(Solar::Other, dec!(1), day).as_deref(), Some("§ 55 Abs. 3 EEG 2014"));
+    }
+    assert_eq!(needs(Solar::Other, dec!(750), d(2017, 1, 1)), None);
+
+    let early = Plant::solar(building, kw(dec!(9.8)), d(2014, 7, 31));
+    let error = Error::NoData { subject: Subject::SolarValue, date: d(2014, 7, 31) };
+    assert_eq!(early.applicable_value(), Err(error));
 }
 
 #[test]
@@ -372,10 +491,26 @@ fn tendered_plants_get_no_feed_in_tariff() {
 }
 
 #[test]
-fn eeg_2014_tariffs_refused() {
-    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2015, 6, 1))
-        .with_value(ct(dec!(12.56)));
-    assert_eq!(plant.feed_in_tariff(), Err(Error::NoData { subject: Subject::Tariff, date: d(2015, 6, 1) }));
+fn eeg_2014_tariffs_come_from_the_statutory_value_only() {
+    let roof = |cap, day| Plant::solar(Solar::Building { full_feed_in: false }, kw(cap), day);
+    let day = d(2015, 6, 1);
+    let no_data = |date| Err(Error::NoData { subject: Subject::Tariff, date });
+    // The deduction precedes the degression, so a stated value does not give the tariff.
+    assert_eq!(roof(dec!(9.8), day).with_value(ct(dec!(12.56))).feed_in_tariff(), no_data(day));
+    let hydro = Plant::new(Technology::Hydro, kw(dec!(80)), day).with_value(ct(dec!(12)));
+    assert_eq!(hydro.feed_in_tariff(), no_data(day));
+    let ground = Plant::solar(Solar::Other, kw(dec!(80)), d(2015, 9, 1));
+    assert_eq!(ground.feed_in_tariff(), no_data(d(2015, 9, 1)));
+    assert_eq!(roof(dec!(600), day).fallback_tariff(), no_data(day));
+
+    // § 37 Abs. 2: 500 kW until the end of 2015, 100 kW after.
+    let refused = |cap, day| match roof(cap, day).feed_in_tariff() {
+        Ok(_) => false,
+        Err(Error::NotEntitled { basis }) => basis.to_string() == "§ 37 Abs. 2 EEG 2014",
+        Err(e) => panic!("{e}"),
+    };
+    assert!(!refused(dec!(500), d(2015, 12, 31)) && refused(dec!(500.1), d(2015, 12, 31)));
+    assert!(!refused(dec!(100), d(2016, 1, 1)) && refused(dec!(100.1), d(2016, 1, 1)));
 }
 
 #[test]
@@ -452,6 +587,76 @@ fn grouped_plants_take_their_slice_of_the_bands() {
     assert!(matches!(big.applicable_value(), Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })));
 }
 
+/// A table of one year: a row from each start to the day before the next, runs of equal rows merged.
+fn year_table(columns: &str, starts: &[Date], row: impl Fn(Date) -> Vec<String>) -> String {
+    let mut rows: Vec<(Date, Vec<String>)> = Vec::new();
+    for day in starts {
+        let cells = row(*day);
+        if rows.last().is_none_or(|(_, last)| *last != cells) {
+            rows.push((*day, cells));
+        }
+    }
+    let day_month = |x: Date| format!("{:02}.{:02}.", x.day(), x.month());
+    let mut out = format!("| Commissioned | {columns} |\n|{}\n", "---|".repeat(rows[0].1.len() + 1));
+    for (i, (from, cells)) in rows.iter().enumerate() {
+        let to = match rows.get(i + 1) {
+            Some((next, _)) => (QuarterHour::start_of(*next) + -1).berlin_date(),
+            None => d(from.year(), 12, 31),
+        };
+        out += &format!("| {} – {} | {} |\n", day_month(*from), day_month(to), cells.join(" | "));
+    }
+    out
+}
+
+/// The rates page before 2023, by year.
+fn archive_tables() -> String {
+    let building = Solar::Building { full_feed_in: false };
+    let full = Solar::Building { full_feed_in: true };
+    // One kilowatt at the top of a band.
+    let plant = |kind, top: i64, day| {
+        Plant::solar(kind, kw(Decimal::ONE), day).with_threshold_capacity(kw(Decimal::from(top)))
+    };
+    let cell = |rate: Result<eeg::Cited<Price>, Error>| {
+        rate.map_or("—".to_string(), |v| v.value().as_ct_per_kwh().to_string())
+    };
+    let value = |kind, top, day| cell(plant(kind, top, day).applicable_value());
+    let tariff = |kind, top, day| cell(plant(kind, top, day).feed_in_tariff());
+    let mut out = String::new();
+    for year in (2014..=2022).rev() {
+        let mut starts: Vec<Date> =
+            (if year == 2014 { 8 } else { 1 }..=12).map(|month| d(year, month, 1)).collect();
+        let (limit, size) = if year < 2017 { (1000, "1 MW") } else { (750, "750 kW") };
+        out += &format!("\n## Commissioned in {year}\n\n");
+        if year == 2022 {
+            starts.insert(7, d(2022, 7, 30));
+        }
+        let columns = format!(
+            "Tariff, building ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | Other | Value, building ≤ 10 kW | ≤ 40 kW | ≤ {size} | Other"
+        );
+        out += &year_table(&columns, &starts, |day| {
+            let tariffs = [(building, 10), (building, 40), (building, 100), (Solar::Other, 1)];
+            let values = [(building, 10), (building, 40), (building, limit), (Solar::Other, 1)];
+            let tariffs = tariffs.map(|(kind, top)| tariff(kind, top, day));
+            tariffs.into_iter().chain(values.map(|(kind, top)| value(kind, top, day))).collect()
+        });
+        if year == 2022 {
+            out += "\nFull feed-in, from 30 July 2022:\n\n";
+            let columns = "Tariff ≤ 10 kW | ≤ 100 kW | Value ≤ 10 kW | ≤ 100 kW | ≤ 300 kW | ≤ 750 kW";
+            out += &year_table(columns, &starts[7..], |day| {
+                let values = [10, 100, 300, 750].map(|top| value(full, top, day));
+                [10, 100].map(|top| tariff(full, top, day)).into_iter().chain(values).collect()
+            });
+        }
+        if year >= 2021 {
+            out += "\nMieterstromzuschlag, up to 100 kW:\n\n";
+            out += &year_table("Building ≤ 10 kW | ≤ 40 kW | ≤ 100 kW", &starts, |day| {
+                [10, 40, 100].map(|top| cell(plant(building, top, day).tenant_supplement())).into()
+            });
+        }
+    }
+    out
+}
+
 /// The tables of the site's "Solar rates" page, generated from the crate. Run with
 /// `EEG_BLESS=1` to rewrite the page after a deliberate change.
 #[test]
@@ -478,7 +683,7 @@ fn the_rates_page_is_what_eeg_computes() {
     };
     let date = |x: Date| format!("{:02}.{:02}.{}", x.day(), x.month(), x.year());
     let mut out = String::new();
-    out.push_str("\n## Anzulegender Wert\n\n");
+    out.push_str("\n## Anzulegender Wert 2023 – 2026\n\n");
     out.push_str("| Commissioned | Building ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | ≤ 400 kW | ≤ 1 MW | Full feed-in ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | ≤ 400 kW | ≤ 1 MW | Other ≤ 1 MW |\n");
     out.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     for (from, to) in periods {
@@ -490,7 +695,7 @@ fn the_rates_page_is_what_eeg_computes() {
         }
         writeln!(out, " {} |", band(Solar::Other, (100, 0), from, false)).unwrap();
     }
-    out.push_str("\n## Einspeisevergütung (feed-in tariff, up to 100 kW)\n\n");
+    out.push_str("\n## Einspeisevergütung 2023 – 2026 (feed-in tariff, up to 100 kW)\n\n");
     out.push_str("| Commissioned | Building ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | Full feed-in ≤ 10 kW | ≤ 40 kW | ≤ 100 kW | Other ≤ 100 kW |\n");
     out.push_str("|---|---|---|---|---|---|---|---|\n");
     for (from, to) in periods {
@@ -502,7 +707,7 @@ fn the_rates_page_is_what_eeg_computes() {
         }
         writeln!(out, " {} |", band(Solar::Other, (100, 0), from, true)).unwrap();
     }
-    out.push_str("\n## Mieterstromzuschlag\n\n");
+    out.push_str("\n## Mieterstromzuschlag 2023 – 2026\n\n");
     out.push_str("| Commissioned | Building ≤ 10 kW | ≤ 40 kW | ≤ 1 MW |\n|---|---|---|---|\n");
     for (from, to) in periods {
         write!(out, "| {} – {} |", date(from), date(to)).unwrap();
@@ -513,6 +718,7 @@ fn the_rates_page_is_what_eeg_computes() {
         }
         out.push('\n');
     }
+    out.push_str(&archive_tables());
     out.push('\n');
 
     let path = format!("{}/site/content/docs/solar-rates.md", env!("CARGO_MANIFEST_DIR"));

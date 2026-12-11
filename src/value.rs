@@ -7,7 +7,7 @@ use rust_decimal::Decimal;
 use crate::data::*;
 use crate::plant::{Region, Solar, Technology};
 use crate::provision::{Basis, Law};
-use crate::{Cited, Date, Error, Fact, Plant, Price, Subject};
+use crate::{Cited, Error, Fact, Plant, Price, Subject, Version};
 
 /// Which market value a plant's premium is computed on (Anlage 1 Nr. 2 EEG 2023).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -76,21 +76,24 @@ impl Plant {
     ///   correction factor of the site (§ 36h Abs. 1), interpolated between the statute's values
     ///   for the plant's version and rounded to two places (Abs. 5); it needs
     ///   [`Plant::with_site_quality`].
-    /// - Solar up to 1 MW commissioned 2023-01-01 – 2026-12-31: the § 48 value of each size
-    ///   band, less 1 % on each 1 February and 1 August from 2024-02-01 to commissioning
-    ///   (§ 49 Abs. 1), chained unrounded from the original statutory values and rounded once
-    ///   to two places, half away from zero — as the Bundesnetzagentur publishes them. A plant
-    ///   across bands is paid the capacity-weighted mean of the rounded band values (§ 23c),
-    ///   not rounded to cents. The Bundesnetzagentur's own worked example weights unrounded band values
-    ///   instead (6.4303 rather than 6.432 ct/kWh for 100 kW); the crate follows the statute's
-    ///   wording.
+    /// - Solar commissioned 2014-08-01 – 2026-12-31: the statutory value of each size band after
+    ///   the degression to commissioning (§ 49), chained unrounded and rounded once to two places,
+    ///   half away from zero — as the Bundesnetzagentur publishes them. A plant across bands is
+    ///   paid the capacity-weighted mean of the rounded band values (§ 23c), not rounded itself.
+    ///   The Bundesnetzagentur's example of 2021 does the same; its example of 2026 weights
+    ///   unrounded values (6.4303 rather than 6.432 ct/kWh for 100 kW), against the wording.
+    /// - The size limit is 10 MW until 2016, 750 kW until 2022 and 1 MW from 2023; above it the
+    ///   value comes from a tender. Building plants above 300 kW commissioned 04/2021 – 2022 have a
+    ///   claim for only part of their electricity (§ 48 Abs. 5 EEG 2021): the share is the caller's.
     /// - A plant grouped with earlier ones under § 24 Abs. 1
     ///   ([`Plant::with_threshold_capacity`]) takes the slice of the bands above them, at the
     ///   values of its own commissioning date: 5 kW added to 8 kW is paid 2 kW in the first band
     ///   and 3 kW in the second. This is the Clearingstelle EEG|KWKG's reading (FAQ 24); the
-    ///   earlier plants keep their values. Grouped above 1 MW, the value comes from a tender.
+    ///   earlier plants keep their values.
     /// - Every other case: [`Error::MissingFact`] naming [`Fact::ApplicableValue`], or
-    ///   [`Error::NoData`] for solar commissioned before 2023.
+    ///   [`Error::NoData`] for solar commissioned before 2014-08-01. [`Solar::Other`] from
+    ///   2015-09-01 to 2016-12-31 is such a case: ground-mounted plants needed an award
+    ///   (§ 55 Abs. 3 EEG 2014), plants on other structures kept 8.91 ct/kWh.
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Solar};
@@ -121,31 +124,35 @@ impl Plant {
             return Ok(Cited::new(t.value, basis));
         }
         match self.technology {
-            Technology::Solar(kind) if self.threshold_kw() <= Decimal::ONE_THOUSAND => {
-                if self.commissioned < EEG2023_FROM {
-                    return Err(Error::NoData { subject: Subject::SolarValue, date: self.commissioned });
-                }
-                let solarpaket = self.commissioned >= SOLARPAKET_FROM;
-                let basis = match (kind, solarpaket) {
-                    (Solar::Other, true) => Basis::from_slice(&[P23_48_1_F24, P23_101_1]),
-                    (Solar::Other, false) => Basis::from_slice(&[P23_48_1]),
-                    (_, true) => Basis::from_slice(&[P23_48_2_F24, P23_101_1]),
-                    (_, false) => Basis::from_slice(&[P23_48_2]),
-                };
-                Ok(match kind {
-                    Solar::Building { full_feed_in: true } => {
-                        self.band_value(SOLAR_BUILDING_FULL, basis.with(P23_48_2A))
-                    }
-                    Solar::Building { full_feed_in: false } => self.band_value(SOLAR_BUILDING, basis),
-                    Solar::Other => self.band_value(SOLAR_OTHER, basis),
-                })
-            }
-            Technology::Solar(_) => Err(Error::MissingFact { fact: Fact::ApplicableValue, basis: P23_22_3 }),
+            Technology::Solar(kind) => Ok(self.banded(self.solar_rate(kind)?, Decimal::ZERO)),
             _ => Err(Error::MissingFact {
                 fact: Fact::ApplicableValue,
                 basis: stated_value(law.unwrap_or(Law::Eeg2023)),
             }),
         }
+    }
+
+    /// The statutory solar value at commissioning, if the plant is small enough for one.
+    fn solar_rate(&self, kind: Solar) -> Result<&'static Rate, Error> {
+        let period = SOLAR
+            .iter()
+            .rev()
+            .find(|p| p.from <= self.commissioned)
+            .ok_or(Error::NoData { subject: Subject::SolarValue, date: self.commissioned })?;
+        let rate = match kind {
+            Solar::Building { full_feed_in: false } => &period.building,
+            Solar::Building { full_feed_in: true } => &period.full_feed_in,
+            Solar::Other => &period.other,
+        };
+        if self.within(rate) {
+            Ok(rate)
+        } else {
+            Err(Error::MissingFact { fact: Fact::ApplicableValue, basis: rate.beyond })
+        }
+    }
+
+    fn within(&self, rate: &Rate) -> bool {
+        rate.bands.last().is_some_and(|&(to, ..)| self.threshold_kw() <= Decimal::from(to))
     }
 
     /// § 36h: an onshore wind award at the plant's site.
@@ -166,10 +173,16 @@ impl Plant {
     ///
     /// Only for plants whose value is statutory and whose capacity counting for the threshold
     /// is at most 100 kW (§ 21 Abs. 1 Nr. 1); others get [`Error::NotEntitled`]. Above 100 kW the
-    /// Ausfallvergütung, [`Plant::fallback_tariff`], is open to them. Plants under EEG 2014 and
-    /// earlier get [`Error::NoData`]: EEG 2014 deducted before the degression.
+    /// Ausfallvergütung, [`Plant::fallback_tariff`], is open to them.
+    ///
+    /// EEG 2014 took the 0.4 ct/kWh off before the degression and allowed 500 kW until the end of
+    /// 2015 (§ 37). Its tariff is computed for solar with a statutory value; a stated value or
+    /// another technology gets [`Error::NoData`], as do plants before 2014-08-01.
     #[doc(alias = "Einspeisevergütung")]
     pub fn feed_in_tariff(&self) -> Result<Cited<Price>, Error> {
+        if self.version()? == Version::Eeg2014 {
+            return self.feed_in_tariff_2014();
+        }
         let law = self.tariff_law()?;
         if self.tender.is_some() || self.threshold_kw() > FEED_IN_MAX_KW {
             return Err(Error::NotEntitled { basis: feed_in_entitlement(law) });
@@ -181,6 +194,24 @@ impl Plant {
         };
         let tariff = value.value().checked_sub(Price::ct_per_kwh(deduction))?;
         Ok(Cited::new(tariff, value.basis().with(feed_in_entitlement(law)).with(feed_in_deduction(law))))
+    }
+
+    /// § 37 EEG 2014 takes the deduction off the statutory value before the degression, so the
+    /// tariff has a chain of its own and cannot be had from a stated value.
+    fn feed_in_tariff_2014(&self) -> Result<Cited<Price>, Error> {
+        let no_data = Error::NoData { subject: Subject::Tariff, date: self.commissioned };
+        let (Technology::Solar(kind), None, None) = (self.technology, self.value, self.tender) else {
+            return Err(no_data);
+        };
+        let law = Law::Eeg2014;
+        let limit =
+            if self.commissioned < NEGATIVE_PRICES_FROM { FEED_IN_MAX_KW_2015 } else { FEED_IN_MAX_KW };
+        if self.threshold_kw() > limit {
+            return Err(Error::NotEntitled { basis: feed_in_entitlement(law) });
+        }
+        let tariff = self.banded(self.solar_rate(kind).map_err(|_| no_data)?, DEDUCTION_SOLAR_WIND);
+        let basis = tariff.basis().with(feed_in_entitlement(law)).with(feed_in_deduction(law));
+        Ok(Cited::new(tariff.into_value(), basis))
     }
 
     /// The Ausfallvergütung: the value less 20 %, rounded to two places (§ 53 Abs. 3).
@@ -206,10 +237,10 @@ impl Plant {
     /// The Mieterstromzuschlag (§ 48a): paid on top, per kWh delivered to tenants in the building
     /// or its quarter without passing through a grid (§ 21 Abs. 3).
     ///
-    /// For solar on, at or in a building up to 1 MW commissioned 2023-01-01 – 2026-12-31, with the
-    /// degression, blending and grouping of [`Plant::applicable_value`]. Other plants get
-    /// [`Error::NotEntitled`], among them those with full feed-in, which deliver nothing on site;
-    /// plants under an earlier law get [`Error::NoData`].
+    /// For solar on, at or in a building commissioned 2021-01-01 – 2026-12-31, up to 100 kW until 2022
+    /// and up to 1 MW from 2023, with the degression, blending and grouping of
+    /// [`Plant::applicable_value`]. Other plants get [`Error::NotEntitled`], among them those with
+    /// full feed-in, which deliver nothing on site; earlier plants get [`Error::NoData`].
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Solar};
@@ -221,54 +252,52 @@ impl Plant {
     #[doc(alias = "Mieterstromzuschlag")]
     #[doc(alias = "Mieterstrom")]
     pub fn tenant_supplement(&self) -> Result<Cited<Price>, Error> {
-        let law = self.law()?;
-        match self.technology {
-            Technology::Solar(Solar::Building { full_feed_in: false }) => {}
-            Technology::Solar(Solar::Building { full_feed_in: true }) => {
-                return Err(Error::NotEntitled { basis: P23_48_2A });
-            }
-            _ => return Err(Error::NotEntitled { basis: P23_21_3 }),
+        let rate = tenant_supplement(self.law()?)
+            .ok_or(Error::NoData { subject: Subject::TenantSupplement, date: self.key_date() })?;
+        if self.technology != Technology::Solar(Solar::Building { full_feed_in: false }) {
+            // § 21 Abs. 3, which comes first in either law.
+            return Err(Error::NotEntitled { basis: rate.basis[0] });
         }
-        if law != Some(Law::Eeg2023) {
-            return Err(Error::NoData { subject: Subject::SolarValue, date: self.key_date() });
+        if !self.within(rate) {
+            return Err(Error::NotEntitled { basis: rate.beyond });
         }
-        if self.threshold_kw() > Decimal::ONE_THOUSAND {
-            return Err(Error::NotEntitled { basis: P23_48A });
-        }
-        Ok(self.band_value(TENANT_SUPPLEMENT, Basis::from_slice(&[P23_21_3, P23_48A])))
+        Ok(self.banded(rate, Decimal::ZERO))
     }
 
-    /// The value of this plant's capacity in a band table: each band degressed to commissioning
-    /// (§ 49) and rounded, then weighted by capacity (§ 23c). Grouped with earlier plants (§ 24
-    /// Abs. 1), this one takes the slice of the bands above them.
-    fn band_value(&self, bands: &Bands, mut basis: Basis) -> Cited<Price> {
+    /// The rate of this plant's capacity: each band less the deduction, degressed to
+    /// commissioning and rounded, then weighted by capacity. Grouped with earlier plants, this
+    /// one takes the slice of the bands above them.
+    fn banded(&self, rate: &Rate, deduction: Decimal) -> Cited<Price> {
+        let law = rate.beyond.law;
         let upper = self.threshold_kw();
         let lower = upper - self.capacity.get();
-        let steps = degression_steps(self.commissioned);
         let mut weighted = Decimal::ZERO;
         let mut touched = 0;
         let mut last = Decimal::ZERO;
         let mut from = Decimal::ZERO;
-        for &(to, base) in bands {
+        let mut degression_applied = false;
+        for &(to, base, since) in rate.bands {
             let to = Decimal::from(to);
             let (lo, hi) = (from.max(lower), to.min(upper));
             if hi > lo {
-                let value = (0..steps).fold(base, |v, _| v * DEGRESSION_FACTOR);
+                let (value, stepped) = degressed(base - deduction, since, self.commissioned);
+                degression_applied |= stepped;
                 last = Price::ct_per_kwh(value).round2().as_ct_per_kwh();
                 weighted += (hi - lo) * last;
                 touched += 1;
             }
             from = to;
         }
-        if steps > 0 {
-            basis = basis.with(P23_49_1);
+        let mut basis = Basis::from_slice(rate.basis);
+        if degression_applied {
+            basis = basis.with(degression(law));
         }
         if lower > Decimal::ZERO {
-            basis = basis.with(P23_24_1);
+            basis = basis.with(grouping(law));
         }
         let mut value = last;
         if touched > 1 {
-            basis = basis.with(P23_23C);
+            basis = basis.with(blending(law));
             value = weighted / (upper - lower);
             if value.scale() < 2 {
                 value.rescale(2);
@@ -328,16 +357,6 @@ impl Plant {
     }
 }
 
-/// Number of § 49 Absenkungen for a commissioning date: each 1 February and 1 August from
-/// 2024-02-01 up to and including the date.
-fn degression_steps(commissioned: Date) -> u32 {
-    if commissioned < DEGRESSION_FROM {
-        return 0;
-    }
-    let years = (commissioned.year() - DEGRESSION_FROM.year()) as u32;
-    2 * years + u32::from(commissioned.month() >= 2) + u32::from(commissioned.month() >= 8)
-}
-
 /// Linear between the neighbouring points, constant beyond the first and last.
 fn interpolate(points: &[(u32, Decimal)], at: Decimal) -> Decimal {
     let mut below = None;
@@ -352,21 +371,4 @@ fn interpolate(points: &[(u32, Decimal)], at: Decimal) -> Decimal {
         below = Some((x, y));
     }
     below.map_or(Decimal::ONE, |(_, y)| y)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn steps() {
-        let d = |y, m, d| Date::ymd(y, m, d).unwrap();
-        assert_eq!(degression_steps(d(2024, 1, 31)), 0);
-        assert_eq!(degression_steps(d(2024, 2, 1)), 1);
-        assert_eq!(degression_steps(d(2024, 7, 31)), 1);
-        assert_eq!(degression_steps(d(2024, 8, 1)), 2);
-        assert_eq!(degression_steps(d(2025, 1, 31)), 2);
-        assert_eq!(degression_steps(d(2026, 8, 15)), 6);
-        assert_eq!(degression_steps(d(2026, 12, 31)), 6);
-    }
 }

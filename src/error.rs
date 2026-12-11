@@ -89,9 +89,12 @@ pub enum Error {
 pub enum Subject {
     /// The law that governs a plant: nothing is promulgated for commissioning from 2027-01-01.
     Law,
-    /// Statutory solar values: this release covers commissioning 2023-01-01 – 2026-12-31.
+    /// Statutory solar values for commissioning before 2014-08-01.
     SolarValue,
-    /// Feed-in tariff and Ausfallvergütung of plants under EEG 2014 and earlier.
+    /// The Mieterstromzuschlag for commissioning before 2021-01-01.
+    TenantSupplement,
+    /// The feed-in tariff before EEG 2014, under EEG 2014 for anything but the statutory solar
+    /// value, and the Ausfallvergütung before EEG 2017.
     Tariff,
     /// The end of support of plants commissioned before 2014-08-01, and of tendered plants
     /// other than solar and onshore wind from EEG 2017 on.
@@ -108,7 +111,7 @@ pub enum Fact {
     /// [`Plant::with_smart_meter`](crate::Plant::with_smart_meter).
     SmartMeter,
     /// The anzulegender Wert, where the crate does not compute it (tendered plants, solar above
-    /// 1 MW, every non-solar technology): [`Plant::with_value`](crate::Plant::with_value).
+    /// the size limit, every non-solar technology): [`Plant::with_value`](crate::Plant::with_value).
     ApplicableValue,
     /// The site quality (Gütefaktor) of a tendered onshore wind plant:
     /// [`Plant::with_site_quality`](crate::Plant::with_site_quality).
@@ -121,10 +124,11 @@ impl fmt::Display for Subject {
             Subject::Law => {
                 "the law for plants commissioned from 2027-01-01 (EEG 2023 support ends 2026-12-31; its successor is not promulgated)"
             }
-            Subject::SolarValue => {
-                "statutory solar values outside commissioning 2023-01-01 – 2026-12-31"
+            Subject::SolarValue => "statutory solar values before 2014-08-01",
+            Subject::TenantSupplement => "tenant supplements (Mieterstromzuschlag) before 2021-01-01",
+            Subject::Tariff => {
+                "tariffs under EEG 2014 and earlier, except the feed-in tariff of the statutory solar value since 2014-08-01"
             }
-            Subject::Tariff => "feed-in tariffs under EEG 2014 and earlier",
             Subject::SupportPeriod => {
                 "the end of support before EEG 2014, or of tendered plants other than solar and onshore wind from EEG 2017"
             }
