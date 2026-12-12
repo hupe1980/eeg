@@ -160,9 +160,11 @@ def main():
         compare(file, rows)
     texts = {f: head + "".join(f"{d};{rows[d]}\n" for d in sorted(rows)) for f, (head, rows) in files.items()}
     with open(os.path.join(HERE, "NOTICE"), encoding="utf-8") as f:
-        notice, count = re.subn(r"retrieved \d{4}-\d\d-\d\d", f"retrieved {date.today()}", f.read())
-    stop_if(count != 2, "NOTICE must name two retrieval dates")
-    texts["NOTICE"] = notice
+        # Only the sections of the files written here; other fixtures keep their own dates.
+        ours, marker, rest = f.read().partition("refresh.py downloads and rebuilds these.")
+    ours, count = re.subn(r"retrieved \d{4}-\d\d-\d\d", f"retrieved {date.today()}", ours)
+    stop_if(not marker or count != 2, "NOTICE must name two retrieval dates before 'refresh.py downloads'")
+    texts["NOTICE"] = ours + marker + rest
     for file, text in texts.items():
         with open(os.path.join(HERE, file + ".new"), "w", encoding="utf-8") as f:
             f.write(text)
