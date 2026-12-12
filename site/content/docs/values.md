@@ -63,7 +63,7 @@ depends on the **site quality** (Gütefaktor): the site's yield in percent of th
 
 ```rust
 let turbine = Plant::new(Technology::WindOnshore, Kilowatt::new(dec!(5600))?, commissioned)
-    .with_tender(award) // 6.00 ct/kWh
+    .with_tender(Tender::awarded(bid_date, award_date, Price::ct_per_kwh(dec!(6.00))))
     .with_site_quality(SiteQuality::percent(dec!(75), Region::Other)?);
 turbine.applicable_value()?; // 7.35 ct/kWh — § 22 EEG 2023 · § 36h Abs. 1 EEG 2023
 ```

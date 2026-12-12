@@ -49,6 +49,17 @@
           "url": {{ (page.permalink ~ "#" ~ t.term | slugify) | json_encode | safe }}
         }{% if not loop.last %},{% endif %}{% endfor %}
       ]
+    }{% endif %}{% if page.extra.faq %},
+    {
+      "@type": "FAQPage",
+      "url": {{ page.permalink | json_encode | safe }},
+      "mainEntity": [
+        {% for item in page.extra.faq %}{
+          "@type": "Question",
+          "name": {{ item.q | json_encode | safe }},
+          "acceptedAnswer": { "@type": "Answer", "text": {{ item.a | json_encode | safe }} }
+        }{% if not loop.last %},{% endif %}{% endfor %}
+      ]
     }{% endif %}
   ]
 }
@@ -81,6 +92,14 @@
         <dd>{{ t.text | markdown(inline=true) | safe }}</dd>
         {% endfor %}
       </dl>
+      {% endif %}
+      {% if page.extra.faq %}
+      <section aria-labelledby="questions" class="faq">
+        <h2 id="questions">Questions</h2>
+        {% for item in page.extra.faq %}
+        <details><summary>{{ item.q }}</summary><p>{{ item.a }}</p></details>
+        {% endfor %}
+      </section>
       {% endif %}
       <p class="edit"><a href="{{ config.extra.repository }}/edit/main/site/content/{{ page.relative_path }}">Edit this page on GitHub</a></p>
       <nav class="pager" aria-label="Previous and next page">

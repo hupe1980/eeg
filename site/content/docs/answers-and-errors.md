@@ -37,6 +37,7 @@ for fact in plant.missing_facts() {
         Fact::SmartMeter => { /* ask: smart meter installed, and when? */ }
         Fact::SiteQuality => { /* ask: onshore wind, Gütefaktor in percent and region */ }
         Fact::ApplicableValue => { /* ask: the value from the award or the grid operator */ }
+        Fact::Award => { /* ask: the Zuschlag date and value of the won tender */ }
         _ => {}
     }
 }

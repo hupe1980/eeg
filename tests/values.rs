@@ -192,7 +192,7 @@ fn the_fallback_tariff_is_for_plants_above_100_kw() {
 }
 
 fn wind(bid: Date, award: Decimal) -> Plant {
-    let tender = Tender { bid_date: bid, award_date: bid, value: ct(award) };
+    let tender = Tender::awarded(bid, bid, ct(award));
     Plant::new(Technology::WindOnshore, kw(dec!(4200)), d(2026, 3, 1)).with_tender(tender)
 }
 
@@ -484,7 +484,7 @@ fn non_solar_values_are_the_callers() {
 
 #[test]
 fn tendered_plants_get_no_feed_in_tariff() {
-    let tender = Tender { bid_date: d(2024, 6, 1), award_date: d(2024, 8, 1), value: ct(dec!(4.9)) };
+    let tender = Tender::awarded(d(2024, 6, 1), d(2024, 8, 1), ct(dec!(4.9)));
     let plant = Plant::solar(Solar::Other, kw(dec!(50)), d(2025, 6, 1)).with_tender(tender);
     assert_eq!(plant.applicable_value().unwrap().into_value(), ct(dec!(4.9)));
     assert!(matches!(plant.feed_in_tariff(), Err(Error::NotEntitled { .. })));
@@ -530,7 +530,7 @@ fn monthly_or_annual() {
 
 #[test]
 fn award_before_2023_keeps_the_monthly_value() {
-    let tender = Tender { bid_date: d(2022, 6, 1), award_date: d(2022, 8, 1), value: ct(dec!(5.0)) };
+    let tender = Tender::awarded(d(2022, 6, 1), d(2022, 8, 1), ct(dec!(5.0)));
     let plant = Plant::new(Technology::WindOnshore, kw(dec!(4200)), d(2023, 9, 1)).with_tender(tender);
     let basis = plant.market_value_basis().unwrap().into_value();
     assert_eq!((basis.period, basis.series), (Period::Monthly, Series::WindOnshore));
@@ -550,7 +550,7 @@ fn versions_by_key_date() {
     let v = |c, bid: Option<Date>| {
         let p = Plant::solar(Solar::Other, kw(dec!(5000)), c);
         let p = match bid {
-            Some(b) => p.with_tender(Tender { bid_date: b, award_date: b, value: ct(dec!(5)) }),
+            Some(b) => p.with_tender(Tender::awarded(b, b, ct(dec!(5)))),
             None => p,
         };
         p.version().unwrap()

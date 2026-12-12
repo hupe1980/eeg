@@ -5,7 +5,7 @@ use core::fmt;
 use rust_decimal::Decimal;
 
 use crate::data::*;
-use crate::plant::{Region, Solar, Technology};
+use crate::plant::{Region, Solar, Technology, Tender};
 use crate::provision::{Basis, Law};
 use crate::{Cited, Error, Fact, Plant, Price, Subject, Version};
 
@@ -115,13 +115,17 @@ impl Plant {
         }
         if let Some(t) = self.tender {
             let basis = law.map(|l| Basis::from_slice(&[tendered_value(l)])).unwrap_or(Basis::EMPTY);
+            let award = t.award.ok_or(Error::MissingFact {
+                fact: Fact::Award,
+                basis: tendered_value(law.unwrap_or(Law::Eeg2023)),
+            })?;
             if self.technology == Technology::WindOnshore {
                 let law =
                     law.ok_or(Error::NoData { subject: Subject::WindCorrection, date: self.key_date() })?;
-                let value = self.corrected_award(law, t.value)?;
+                let value = self.corrected_award(law, award.value)?;
                 return Ok(Cited::new(value, basis.with(wind_value(law))));
             }
-            return Ok(Cited::new(t.value, basis));
+            return Ok(Cited::new(award.value, basis));
         }
         match self.technology {
             Technology::Solar(kind) => Ok(self.banded(self.solar_rate(kind)?, Decimal::ZERO)),
@@ -319,8 +323,14 @@ impl Plant {
     /// applied to every plant from 2025 by § 100 Abs. 43).
     pub fn market_value_basis(&self) -> Result<Cited<MarketValueBasis>, Error> {
         self.version()?;
-        let monthly =
-            self.commissioned < EEG2023_FROM || self.tender.is_some_and(|t| t.award_date < EEG2023_FROM);
+        let monthly = self.commissioned < EEG2023_FROM
+            || match self.tender {
+                None => false,
+                Some(Tender { award: Some(a), .. }) => a.date < EEG2023_FROM,
+                Some(Tender { award: None, .. }) => {
+                    return Err(Error::MissingFact { fact: Fact::Award, basis: P23_ANLAGE1_2 });
+                }
+            };
         let series = match self.technology {
             Technology::Solar(_) => Series::Solar,
             Technology::WindOnshore => Series::WindOnshore,

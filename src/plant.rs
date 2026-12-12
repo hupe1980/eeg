@@ -67,28 +67,66 @@ pub enum Fuel {
     Other,
 }
 
-/// A value set in a tender (Ausschreibung).
+/// A plant's tender (Ausschreibung): the bid round it won and, once known, the award.
 ///
-/// The three dates decide three things: commissioning and the bid date (Gebotstermin) choose
-/// the law, the award date (Zuschlag) chooses the monthly or annual market value.
+/// The bid date (Gebotstermin) joins commissioning in choosing the law and the negative-price
+/// rule; that needs no award. The award's date chooses the monthly or annual market value and
+/// starts an onshore wind plant's support at the latest; its value is the anzulegender Wert.
+/// An answer that reads an award not stated fails with [`Fact::Award`].
+///
+/// ```
+/// use eeg::{Date, Kilowatt, Plant, Regime, Solar, Tender};
+/// use rust_decimal_macros::dec;
+/// // Commissioned after 24.02.2025 from a 2023 round: the 2023 cohort, no award needed.
+/// let plant = Plant::solar(Solar::Other, Kilowatt::new(dec!(750))?, Date::ymd(2025, 4, 1)?)
+///     .with_tender(Tender::bid(Date::ymd(2023, 6, 1)?));
+/// assert_eq!(plant.regime()?, Regime::YearlyHours);
+/// # Ok::<(), eeg::Error>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[doc(alias = "Zuschlag")]
+#[doc(alias = "Ausschreibung")]
 pub struct Tender {
     /// The Gebotstermin of the round.
     #[doc(alias = "Gebotstermin")]
     pub bid_date: Date,
+    /// The award, if known.
+    pub award: Option<Award>,
+}
+
+impl Tender {
+    /// A won bid round whose award is not stated.
+    pub const fn bid(bid_date: Date) -> Tender {
+        Tender { bid_date, award: None }
+    }
+
+    /// A won bid round with its award.
+    pub const fn awarded(bid_date: Date, award_date: Date, value: Price) -> Tender {
+        Tender { bid_date, award: Some(Award { date: award_date, value }) }
+    }
+}
+
+/// The award (Zuschlag) of a tender.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "Zuschlag")]
+pub struct Award {
     /// The date the Zuschlag was announced.
-    pub award_date: Date,
+    pub date: Date,
     /// The awarded value (Zuschlagswert), for onshore wind at the reference site.
     pub value: Price,
 }
 
-/// Whether a smart meter (intelligentes Messsystem) is installed, as § 51 Abs. 2 Nr. 1 asks.
+/// Whether a smart meter (intelligentes Messsystem) is installed, as the current § 51 Abs. 2
+/// Nr. 1 asks: a plant under 100 kW is exempt until the end of the calendar year it gets one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[doc(alias = "intelligentes Messsystem")]
+#[doc(alias = "iMSys")]
 pub enum SmartMeter {
-    /// Installed on this date.
+    /// Installed on this date: exempt through the end of its year.
     Installed(Date),
+    /// Installed in some year before this one, which one is not known: not exempt from this
+    /// year on; before it, the exemption is unknown ([`Error::MissingFact`],
+    /// [`Status::Undetermined`](crate::Status::Undetermined)).
+    InstalledBefore(i32),
     /// Not installed.
     None,
 }
@@ -227,9 +265,9 @@ impl Plant {
         Plant::new(Technology::Solar(kind), capacity, commissioned)
     }
 
-    /// Its value was set in a tender: the bid date joins commissioning in choosing the law, the
-    /// award date chooses the market value, and the awarded value replaces any table. For
-    /// onshore wind the award is corrected by the site ([`Plant::with_site_quality`]).
+    /// It won a tender: the bid date joins commissioning in choosing the law, and the award, once
+    /// stated, chooses the market value and replaces any table. For onshore wind the award is
+    /// corrected by the site ([`Plant::with_site_quality`]).
     #[must_use]
     pub fn with_tender(mut self, tender: Tender) -> Plant {
         self.tender = Some(tender);
@@ -289,15 +327,18 @@ impl Plant {
         self
     }
 
-    /// A pilot wind turbine (§ 3 Nr. 37 lit. b EEG, § 3 Nr. 6 WindSeeG): exempt from § 51 before
-    /// the current version.
+    /// A pilot wind turbine, exempt from § 51 from EEG 2017 until 24.02.2025: on land one
+    /// registered under § 3 Nr. 37 lit. b EEG (built mainly for research and development), at sea
+    /// one under § 3 Nr. 6 WindSeeG (Nr. 7 since 23.12.2025). Read only for wind. Not for a
+    /// type-test pilot under lit. a, which was exempt only until 24.07.2017.
     #[must_use]
     pub fn with_pilot_wind(mut self) -> Plant {
         self.pilot_wind = true;
         self
     }
 
-    /// A demonstration project: exempt from § 24 EEG 2014 for negative prices in 2016.
+    /// A demonstration project (Demonstrationsprojekt): exempt from § 24 EEG 2014 for negative
+    /// prices in 2016.
     #[must_use]
     pub fn with_demonstration(mut self) -> Plant {
         self.demonstration = true;
@@ -320,7 +361,7 @@ impl Plant {
         self.commissioned
     }
 
-    /// The tender, if its value was set in one.
+    /// The tender, if it won one.
     pub fn tender(&self) -> Option<Tender> {
         self.tender
     }

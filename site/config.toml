@@ -27,8 +27,8 @@ title_long = "eeg: German EEG feed-in tariffs and § 51 negative prices in Rust"
 msrv = "1.85"
 # The crate version and the date the documentation was last reviewed against the law and the
 # published figures: both appear in the structured data. Update them with each release.
-version = "0.3.0"
-reviewed = "2026-12-11"
+version = "0.4.0"
+reviewed = "2026-12-12"
 repository = "https://github.com/hupe1980/eeg"
 crate_name = "eeg"
 crates_io = "https://crates.io/crates/eeg"

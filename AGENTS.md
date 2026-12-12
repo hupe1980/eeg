@@ -10,8 +10,8 @@ deductions, § 48a, the market premium, the support period and § 51a. One crate
 
 | Path | What |
 |---|---|
-| `src/plant.rs` | `Plant`, `Technology`, `Tender`, facts, `Version` and the key date |
-| `src/negative_prices.rs` | `Regime`, `Rule`, `Classification`: § 51 and § 51b |
+| `src/plant.rs` | `Plant`, `Technology`, `Tender`, `Award`, facts, `Version` and the key date |
+| `src/negative_prices.rs` | `Regime`, `Exemptions`, `Rule`, `Classification`: § 51 and § 51b |
 | `src/support.rs` | the end of support: § 25, § 36i, § 51a |
 | `src/value.rs` | values, § 36h, deductions, § 48a, market value basis, premium |
 | `src/data.rs` | every table, cut-off date and provision — a new publication changes this file |

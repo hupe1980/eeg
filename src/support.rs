@@ -9,7 +9,7 @@ use crate::data::*;
 use crate::negative_prices::Regime;
 use crate::plant::{Technology, Tender};
 use crate::provision::{Basis, Law};
-use crate::{Cited, Date, Error, Plant, Subject};
+use crate::{Cited, Date, Error, Fact, Plant, Subject};
 
 /// How far § 51a extends a plant's support period.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -113,8 +113,9 @@ impl Plant {
             (None, _) => Ok(Cited::new(Date::ymd(self.commissioned.year() + SUPPORT_YEARS, 12, 31)?, basis)),
             (Some(_), _) if law == Law::Eeg2014 => Err(no_data),
             (Some(_), Technology::Solar(_)) => Ok(Cited::new(years(self.commissioned)?, basis)),
-            (Some(Tender { award_date, .. }), Technology::WindOnshore) => {
-                let latest = award_date.add_months(WIND_START_MONTHS)?;
+            (Some(Tender { award, .. }), Technology::WindOnshore) => {
+                let award = award.ok_or(Error::MissingFact { fact: Fact::Award, basis: wind_start(law) })?;
+                let latest = award.date.add_months(WIND_START_MONTHS)?;
                 if latest < self.commissioned {
                     Ok(Cited::new(years(latest)?, basis.with(wind_start(law))))
                 } else {

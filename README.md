@@ -10,8 +10,9 @@ What German law pays a renewable plant, in Rust — cited by paragraph.
 
 - **Negative prices.** § 51 in every version still in force — none before 2016, six hours,
   four hours, the 2023 rule whose threshold moves with the calendar year, every quarter hour
-  from 25.02.2025 — plus § 51b for tendered biogas. Per quarter hour: paid, zeroed, or
-  undetermined.
+  from 25.02.2025 — plus § 51b for tendered biogas. The version from commissioning and bid
+  round; the exemptions from a plant or from the facts an invoice states. Per quarter hour:
+  paid, zeroed, or undetermined.
 - **Values.** The solar anzulegender Wert for every commissioning date since August 2014, with
   degression, size bands and grouping of neighbouring plants; onshore wind awards corrected by the site
   (§ 36h); the feed-in tariff, the Ausfallvergütung and the Mieterstromzuschlag.
@@ -58,7 +59,7 @@ fn main() -> Result<(), eeg::Error> {
     let prices: Vec<_> = (0..16).map(|i| (noon + i, Price::eur_per_mwh(eur[i as usize].into()))).collect();
     let view = rule.apply(&prices)?;
     assert_eq!(view.status(noon + 7), Some(Status::Zeroed)); // 13:45: the whole hour, though +1 €/MWh
-    println!("{} zeroed — {}", view.zeroed_quarter_hours(), rule.basis_on(noon.berlin_date()));
+    println!("{} zeroed — {}", view.zeroed_quarter_hours(), rule.basis_on(noon.berlin_date())?);
     Ok(())
 }
 ```

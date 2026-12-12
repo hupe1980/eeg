@@ -19,6 +19,8 @@ pub(crate) const EEG2014_FROM: Date = Date::new(2014, 8, 1);
 pub(crate) const NEGATIVE_PRICES_FROM: Date = Date::new(2016, 1, 1);
 pub(crate) const EEG2017_FROM: Date = Date::new(2017, 1, 1);
 pub(crate) const EEG2021_FROM: Date = Date::new(2021, 1, 1);
+/// § 51 Abs. 2 Nr. 1 EEG 2021 groups by § 24 Abs. 1 from this day (Art. 11 of the Act of 16.07.2021).
+pub(crate) const EEG2021_GROUPING_FROM: Date = Date::new(2021, 7, 27);
 pub(crate) const EEG2023_FROM: Date = Date::new(2023, 1, 1);
 /// Solarspitzengesetz: the current § 51 for plants from here (§ 100 Abs. 46 EEG 2023).
 pub(crate) const CURRENT_51_FROM: Date = Date::new(2025, 2, 25);
@@ -70,6 +72,8 @@ const P21_48A: Provision = p(Law::Eeg2021, "§ 48a");
 const P21_100_14: Provision = p(Law::Eeg2021, "§ 100 Abs. 14");
 pub(crate) const P21_51_1: Provision = Provision::as_of(Law::Eeg2021, "§ 51 Abs. 1", F_2022_12_31);
 pub(crate) const P21_51_2: Provision = Provision::as_of(Law::Eeg2021, "§ 51 Abs. 2", F_2022_12_31);
+/// § 51 Abs. 2 EEG 2021 as enacted, until 26.07.2021: without grouping.
+pub(crate) const P21_51_2_ORIG: Provision = p(Law::Eeg2021, "§ 51 Abs. 2");
 pub(crate) const P21_51A_1: Provision = Provision::as_of(Law::Eeg2021, "§ 51a Abs. 1", F_2022_12_31);
 pub(crate) const P21_100_2_NR13: Provision = p(Law::Eeg2021, "§ 100 Abs. 2 Nr. 13");
 pub(crate) const P23_51_1_F25: Provision = Provision::as_of(Law::Eeg2023, "§ 51 Abs. 1", F_2025_02_24);

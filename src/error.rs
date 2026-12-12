@@ -108,7 +108,7 @@ pub enum Subject {
 #[non_exhaustive]
 pub enum Fact {
     /// Whether and when a smart meter (intelligentes Messsystem) was installed:
-    /// [`Plant::with_smart_meter`](crate::Plant::with_smart_meter).
+    /// [`Plant::with_smart_meter`](crate::Plant::with_smart_meter), [`Exemptions`](crate::Exemptions).
     SmartMeter,
     /// The anzulegender Wert, where the crate does not compute it (tendered plants, solar above
     /// the size limit, every non-solar technology): [`Plant::with_value`](crate::Plant::with_value).
@@ -116,6 +116,9 @@ pub enum Fact {
     /// The site quality (Gütefaktor) of a tendered onshore wind plant:
     /// [`Plant::with_site_quality`](crate::Plant::with_site_quality).
     SiteQuality,
+    /// The award (Zuschlag) of a tendered plant, its date and value:
+    /// [`Tender::awarded`](crate::Tender::awarded).
+    Award,
 }
 
 impl fmt::Display for Subject {
@@ -143,6 +146,7 @@ impl fmt::Display for Fact {
             Fact::SmartMeter => "whether and when a smart meter was installed",
             Fact::ApplicableValue => "the anzulegender Wert",
             Fact::SiteQuality => "the site quality (Gütefaktor)",
+            Fact::Award => "the award (Zuschlag): its date and value",
         })
     }
 }

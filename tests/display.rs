@@ -75,7 +75,7 @@ fn rules_cite_the_paragraph_of_the_day() {
         (d(2026, 1, 1), dec!(1.5), "§ 51 Abs. 2 Nr. 2 EEG 2023"),
     ];
     for (c, kw, expected) in cases {
-        assert_eq!(rule(c, kw).basis_on(day).to_string(), expected, "{c} {kw} kW");
+        assert_eq!(rule(c, kw).basis_on(day).unwrap().to_string(), expected, "{c} {kw} kW");
     }
     assert_eq!(rule(d(2026, 1, 1), dec!(750)).regime().to_string(), "every negative quarter hour");
 }
@@ -84,7 +84,7 @@ fn rules_cite_the_paragraph_of_the_day() {
 fn every_error_names_what_to_fix() {
     let q = QuarterHour::start_of(d(2026, 3, 1)) + 41;
     let p = eeg::Provision { law: eeg::Law::Eeg2023, fassung: None, para: "§ 51 Abs. 2 Nr. 1" };
-    let cases: [(Error, &str); 15] = [
+    let cases: [(Error, &str); 16] = [
         (
             Error::NoData { subject: Subject::Law, date: d(2027, 1, 2) },
             "no data for 2027-01-02: the law for plants commissioned from 2027-01-01 (EEG 2023 support ends 2026-12-31; its successor is not promulgated)",
@@ -108,6 +108,10 @@ fn every_error_names_what_to_fix() {
         (
             Error::MissingFact { fact: Fact::ApplicableValue, basis: p },
             "§ 51 Abs. 2 Nr. 1 EEG 2023 needs a fact not stated: the anzulegender Wert",
+        ),
+        (
+            Error::MissingFact { fact: Fact::Award, basis: p },
+            "§ 51 Abs. 2 Nr. 1 EEG 2023 needs a fact not stated: the award (Zuschlag): its date and value",
         ),
         (
             Error::AwaitsStateAid { basis: p },
@@ -158,8 +162,7 @@ fn every_error_names_what_to_fix() {
 
 #[test]
 fn tendered_values_cite_the_tender() {
-    let tender =
-        Tender { bid_date: d(2024, 6, 1), award_date: d(2024, 8, 1), value: Price::ct_per_kwh(dec!(4.9)) };
+    let tender = Tender::awarded(d(2024, 6, 1), d(2024, 8, 1), Price::ct_per_kwh(dec!(4.9)));
     let plant =
         Plant::solar(Solar::Other, Kilowatt::new(dec!(5000)).unwrap(), d(2025, 6, 1)).with_tender(tender);
     assert_eq!(plant.applicable_value().unwrap().to_string(), "4.9 ct/kWh — § 22 EEG 2023");
@@ -224,7 +227,10 @@ fn every_answer_serialises() {
     let json = |v: serde_json::Result<String>| v.unwrap();
     assert_eq!(json(serde_json::to_string(&plant.version().unwrap())), r#""Eeg2023""#);
     assert_eq!(json(serde_json::to_string(&rule.regime())), r#""YearlyHours""#);
-    assert_eq!(json(serde_json::to_string(&rule.granularity_on(day))), r#"{"HourRuns":{"hours":2}}"#);
+    assert_eq!(
+        json(serde_json::to_string(&rule.granularity_on(day).unwrap())),
+        r#"{"HourRuns":{"hours":2}}"#
+    );
     assert_eq!(json(serde_json::to_string(&eeg::Law::Eeg2021)), r#""Eeg2021""#);
     assert_eq!(
         json(serde_json::to_string(&plant.support_end().unwrap())),

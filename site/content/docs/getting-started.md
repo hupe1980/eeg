@@ -61,12 +61,12 @@ slot by slot without a series:
 
 ```rust
 let rule = plant.with_smart_meter(SmartMeter::Installed(Date::ymd(2025, 9, 1)?)).negative_price_rule()?;
-if rule.zeroes(quarter_hour, price) == Some(true) {
+if rule.zeroes(quarter_hour, price)? == Some(true) {
     // store instead of feeding in
 }
 ```
 
-`zeroes` returns `None` for plants under an hour-based rule: they need the run around the
+`zeroes` returns `Ok(None)` for plants under an hour-based rule: they need the run around the
 quarter hour, i.e. a series. See the
 [`tomorrow` example](https://github.com/hupe1980/eeg/blob/main/examples/tomorrow.rs).
 

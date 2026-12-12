@@ -56,7 +56,7 @@ a = "The rate of its commissioning month, for 20 years. A rooftop plant up to 10
 
 [[extra.faq]]
 q = "Which negative-price rule applies to my plant?"
-a = "It depends on commissioning, or on the bid date if earlier. Before 2016: none. 2016 – 2020: six negative hours in a row. 2021 – 2022: four. 2023 to 24.02.2025: by the year of the price, three in 2025, two in 2026, one from 2027. From 25.02.2025: every negative quarter hour. Small plants are exempt; the size differs per version."
+a = "It depends on commissioning, or on the bid date if earlier. Before 2016: none. 2016 – 2020: six negative hours in a row. 2021 – 2022: four. 2023 to 24.02.2025: by the year of the price, three in 2025, two in 2026, one from 2027. From 25.02.2025: every negative quarter hour. Small plants are exempt: below 500 kW, 400 kW from 2023, 100 kW until a smart meter is installed from 25.02.2025."
 
 [[extra.faq]]
 q = "Until when is my plant paid?"
@@ -80,7 +80,7 @@ a = "Since 1 October 2025 the day-ahead market trades quarter hours. § 100 Abs.
 
 [[extra.faq]]
 q = "What does Undetermined mean?"
-a = "A run of negative hours reaches the edge of the prices you passed and could still become long enough to count. Pass a day of prices on either side of the period you settle, and nothing in it is undetermined."
+a = "The answer depends on something not passed: a run of negative hours reaching the edge of the prices, which could still grow long enough to count, or an exemption that turns on a fact not stated. Pass a day of prices on either side of the period you settle and state the facts, and nothing is undetermined."
 
 [[extra.faq]]
 q = "Does eeg fetch prices or market values?"

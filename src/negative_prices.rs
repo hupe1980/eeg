@@ -11,6 +11,7 @@ use crate::exact::Sum;
 use crate::plant::{Fuel, SmartMeter, Technology};
 use crate::provision::{Basis, Provision};
 use crate::time::{HOUR, QH};
+use crate::unit::Kilowatt;
 use crate::{Date, Error, Fact, Plant, Price, QuarterHour};
 
 /// The version of the negative-price rule that governs a plant.
@@ -78,27 +79,64 @@ pub enum Status {
     /// The anzulegender Wert is zero.
     Zeroed,
     /// Not yet known: a run of negative hours reaches the edge of the prices given and has not
-    /// reached its threshold, or the series covers only part of the calendar hour.
+    /// reached its threshold, the series covers only part of the calendar hour, or the price
+    /// would be zeroed but the plant's exemption that day turns on a fact not known
+    /// ([`SmartMeter::InstalledBefore`]).
     Undetermined,
 }
 
-/// The negative-price rule for one plant, [`Plant::negative_price_rule`], or of a regime
-/// alone, [`Regime::rule_without_exemptions`].
+/// The negative-price rule for one plant, [`Plant::negative_price_rule`], of a regime with
+/// stated facts, [`Regime::rule`], or of a regime alone, [`Regime::rule_without_exemptions`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rule {
     regime: Regime,
     /// `None`: no exemption is looked at.
-    exemptible: Option<Exemptible>,
+    exemptions: Option<Exemptions>,
 }
 
-/// The plant facts the exemptions depend on.
+/// The facts the exemptions of § 51 read, for a caller that knows them without the plant's
+/// dates — an invoice that states its regime, say. Every field is required: there are no defaults.
+///
+/// ```
+/// use eeg::{Date, Exemptions, Kilowatt, Regime, SmartMeter, Solar, Technology};
+/// use rust_decimal_macros::dec;
+/// let facts = |kw| Exemptions {
+///     technology: Technology::Solar(Solar::Other),
+///     capacity: Kilowatt::new(kw).unwrap(),
+///     grouped_capacity: Kilowatt::new(kw).unwrap(),
+///     smart_meter: Some(SmartMeter::None),
+///     pilot_wind: false,
+///     demonstration: false,
+/// };
+/// let day = Date::ymd(2026, 5, 1)?;
+/// let exempt = Regime::YearlyHours.rule(facts(dec!(399)))?.exemption_on(day)?;
+/// assert_eq!(exempt.unwrap().to_string(), "§ 51 Abs. 2 EEG 2023 (F. 24.02.2025)");
+/// assert_eq!(Regime::YearlyHours.rule(facts(dec!(400)))?.exemption_on(day)?, None);
+/// # Ok::<(), eeg::Error>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-struct Exemptible {
-    wind: bool,
-    threshold_kw: Decimal,
-    smart_meter: Option<SmartMeter>,
-    pilot_wind: bool,
-    demonstration: bool,
+pub struct Exemptions {
+    /// The technology: wind has its own thresholds and the pilot exemption.
+    pub technology: Technology,
+    /// The plant's own installed capacity.
+    pub capacity: Kilowatt,
+    /// The capacity § 24 Abs. 1 groups it into ([`Plant::with_threshold_capacity`]); the own
+    /// capacity if nothing is grouped. The thresholds read it wherever § 51 refers to § 24 —
+    /// everywhere but EEG 2021 before 27.07.2021.
+    pub grouped_capacity: Kilowatt,
+    /// The smart-meter state; `None` if not stated. Asked under the current rule for 2 – 100 kW.
+    pub smart_meter: Option<SmartMeter>,
+    /// A pilot wind turbine ([`Plant::with_pilot_wind`]).
+    pub pilot_wind: bool,
+    /// A demonstration project ([`Plant::with_demonstration`]).
+    pub demonstration: bool,
+}
+
+impl Exemptions {
+    fn grouped_kw(&self) -> Decimal {
+        // The group includes the plant itself, so it is never smaller.
+        self.grouped_capacity.max(self.capacity).get()
+    }
 }
 
 const fn yearly_threshold(year: i32) -> u8 {
@@ -123,17 +161,35 @@ impl Regime {
     /// use eeg::{Date, Granularity, Price, QuarterHour, Regime};
     /// use rust_decimal_macros::dec;
     /// let staged = Regime::YearlyHours.rule_without_exemptions();
-    /// assert_eq!(staged.granularity_on(Date::ymd(2025, 12, 31)?), Granularity::HourRuns { hours: 3 });
-    /// assert_eq!(staged.granularity_on(Date::ymd(2026, 1, 1)?), Granularity::HourRuns { hours: 2 });
+    /// assert_eq!(staged.granularity_on(Date::ymd(2025, 12, 31)?)?, Granularity::HourRuns { hours: 3 });
+    /// assert_eq!(staged.granularity_on(Date::ymd(2026, 1, 1)?)?, Granularity::HourRuns { hours: 2 });
     ///
     /// let biogas = Regime::TwoCents.rule_without_exemptions();
     /// let noon = QuarterHour::start_of(Date::ymd(2026, 5, 10)?) + 48;
-    /// assert_eq!(biogas.zeroes(noon, Price::ct_per_kwh(dec!(2.000))), Some(true));
-    /// assert_eq!(biogas.zeroes(noon, Price::ct_per_kwh(dec!(2.001))), Some(false));
+    /// assert_eq!(biogas.zeroes(noon, Price::ct_per_kwh(dec!(2.000)))?, Some(true));
+    /// assert_eq!(biogas.zeroes(noon, Price::ct_per_kwh(dec!(2.001)))?, Some(false));
     /// # Ok::<(), eeg::Error>(())
     /// ```
     pub const fn rule_without_exemptions(self) -> Rule {
-        Rule { regime: self, exemptible: None }
+        Rule { regime: self, exemptions: None }
+    }
+
+    /// The rule of this regime with the exemptions the facts grant: for a caller that knows the
+    /// regime and the facts but not the plant's dates. Answers as [`Plant::negative_price_rule`]
+    /// for a plant with the same facts.
+    ///
+    /// Fails with [`Error::MissingFact`] under the current rule for 2 – 100 kW (grouped) without
+    /// a smart-meter state.
+    pub fn rule(self, facts: Exemptions) -> Result<Rule, Error> {
+        let kw = facts.grouped_kw();
+        if self == Regime::EveryQuarterHour
+            && kw >= Decimal::TWO
+            && kw < Decimal::ONE_HUNDRED
+            && facts.smart_meter.is_none()
+        {
+            return Err(Error::MissingFact { fact: Fact::SmartMeter, basis: P23_51_2_NR1 });
+        }
+        Ok(Rule { regime: self, exemptions: Some(facts) })
     }
 }
 
@@ -141,23 +197,14 @@ const ABS_45_FROM: Date = Date::new(2025, 1, 1);
 const SWITCH_DAY: Date = Date::new(2025, 10, 1);
 
 impl Plant {
-    /// The negative-price rule this plant is under.
+    /// The version of the negative-price rule this plant is under, chosen by commissioning, bid
+    /// date and technology. Needs no exemption facts: for a cohort decision.
     ///
     /// Never fails for a plant too old for one: that is [`Regime::NotApplicable`]. Fails with
-    /// [`Error::MissingFact`] for a plant of 2 – 100 kW under the current version without a
-    /// smart-meter statement, [`Error::AwaitsStateAid`] for a declared § 100 Abs. 47 opt-in,
-    /// [`Error::NoData`] for commissioning from 2027.
-    ///
-    /// ```
-    /// use eeg::{Date, Kilowatt, Plant, Regime, Solar};
-    /// use rust_decimal_macros::dec;
-    /// let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(750))?, Date::ymd(2023, 6, 1)?);
-    /// assert_eq!(plant.negative_price_rule()?.regime(), Regime::YearlyHours);
-    /// # Ok::<(), eeg::Error>(())
-    /// ```
-    #[doc(alias = "§ 51")]
-    #[doc(alias = "negative Preise")]
-    pub fn negative_price_rule(&self) -> Result<Rule, Error> {
+    /// [`Error::AwaitsStateAid`] for a declared § 100 Abs. 47 opt-in, [`Error::NoData`] for
+    /// commissioning from 2027.
+    #[doc(alias = "Kohorte")]
+    pub fn regime(&self) -> Result<Regime, Error> {
         if self.opt_in.is_some() {
             return Err(Error::AwaitsStateAid { basis: P23_100_47 });
         }
@@ -165,7 +212,7 @@ impl Plant {
         let key = self.key_date();
         let biogas_51b = matches!(self.technology, Technology::Biomass(Fuel::Biogas))
             && self.tender.is_some_and(|t| t.bid_date >= BIOGAS_51B_BIDS_FROM);
-        let regime = if biogas_51b {
+        Ok(if biogas_51b {
             Regime::TwoCents
         } else if self.commissioned < NEGATIVE_PRICES_FROM {
             // § 24 Abs. 3 Nr. 1 EEG 2014 asks for commissioning only, not the bid date.
@@ -178,24 +225,32 @@ impl Plant {
             Regime::YearlyHours
         } else {
             Regime::EveryQuarterHour
-        };
-        let threshold_kw = self.threshold_kw();
-        if regime == Regime::EveryQuarterHour
-            && threshold_kw >= Decimal::TWO
-            && threshold_kw < Decimal::ONE_HUNDRED
-            && self.smart_meter.is_none()
-        {
-            return Err(Error::MissingFact { fact: Fact::SmartMeter, basis: P23_51_2_NR1 });
-        }
-        Ok(Rule {
-            regime,
-            exemptible: Some(Exemptible {
-                wind: self.technology.is_wind(),
-                threshold_kw,
-                smart_meter: self.smart_meter,
-                pilot_wind: self.pilot_wind,
-                demonstration: self.demonstration,
-            }),
+        })
+    }
+
+    /// The negative-price rule this plant is under: its [`regime`](Plant::regime) with the
+    /// exemptions its facts grant.
+    ///
+    /// Fails as [`Plant::regime`] does, and with [`Error::MissingFact`] for a plant of 2 – 100 kW
+    /// under the current version without a smart-meter statement.
+    ///
+    /// ```
+    /// use eeg::{Date, Kilowatt, Plant, Regime, Solar};
+    /// use rust_decimal_macros::dec;
+    /// let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(750))?, Date::ymd(2023, 6, 1)?);
+    /// assert_eq!(plant.negative_price_rule()?.regime(), Regime::YearlyHours);
+    /// # Ok::<(), eeg::Error>(())
+    /// ```
+    #[doc(alias = "§ 51")]
+    #[doc(alias = "negative Preise")]
+    pub fn negative_price_rule(&self) -> Result<Rule, Error> {
+        self.regime()?.rule(Exemptions {
+            technology: self.technology,
+            capacity: self.capacity,
+            grouped_capacity: self.threshold.unwrap_or(self.capacity),
+            smart_meter: self.smart_meter,
+            pilot_wind: self.pilot_wind,
+            demonstration: self.demonstration,
         })
     }
 }
@@ -207,53 +262,67 @@ impl Rule {
     }
 
     /// The provision that exempts the plant on a Berlin day, if one does: it is then paid
-    /// whatever the price. `None` also where there is no rule to be exempt from
+    /// whatever the price. `Ok(None)` also where there is no rule to be exempt from
     /// ([`Regime::NotApplicable`], [`Regime::rule_without_exemptions`]).
+    ///
+    /// Fails with [`Error::MissingFact`] where the exemption that day turns on a fact not known:
+    /// a day before the year of [`SmartMeter::InstalledBefore`].
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Solar};
     /// use rust_decimal_macros::dec;
     /// let plant = Plant::solar(Solar::Other, Kilowatt::new(dec!(300))?, Date::ymd(2023, 6, 1)?);
-    /// let exemption = plant.negative_price_rule()?.exemption_on(Date::ymd(2026, 5, 1)?);
+    /// let exemption = plant.negative_price_rule()?.exemption_on(Date::ymd(2026, 5, 1)?)?;
     /// assert_eq!(exemption.unwrap().to_string(), "§ 51 Abs. 2 EEG 2023 (F. 24.02.2025)");
     /// # Ok::<(), eeg::Error>(())
     /// ```
-    pub fn exemption_on(&self, day: Date) -> Option<Provision> {
-        let plant = self.exemptible?;
-        let t = plant.threshold_kw;
+    pub fn exemption_on(&self, day: Date) -> Result<Option<Provision>, Error> {
+        let Some(facts) = self.exemptions else { return Ok(None) };
+        let grouped = facts.grouped_kw();
+        let wind = facts.technology.is_wind();
         let year = day.year();
-        let pilot = plant.wind && plant.pilot_wind;
-        let small = |kw: i64, wind_kw: i64| t < Decimal::from(if plant.wind { wind_kw } else { kw });
-        match self.regime {
+        let pilot = wind && facts.pilot_wind;
+        let below = |t: Decimal, kw: i64, wind_kw: i64| t < Decimal::from(if wind { wind_kw } else { kw });
+        Ok(match self.regime {
             Regime::NotApplicable | Regime::TwoCents => None,
-            Regime::SixHours if year <= 2016 => (small(500, 3000) || plant.demonstration).then_some(P14_24_3),
-            Regime::SixHours => (small(500, 3000) || pilot).then_some(P17_51_3),
-            Regime::FourHours => (small(500, 500) || pilot).then_some(P21_51_2),
-            Regime::YearlyHours => (small(400, 400) || pilot).then_some(P23_51_2_F25),
+            Regime::SixHours if year <= 2016 => {
+                (below(grouped, 500, 3000) || facts.demonstration).then_some(P14_24_3)
+            }
+            Regime::SixHours => (below(grouped, 500, 3000) || pilot).then_some(P17_51_3),
+            Regime::FourHours if day < EEG2021_GROUPING_FROM => {
+                (below(facts.capacity.get(), 500, 500) || pilot).then_some(P21_51_2_ORIG)
+            }
+            Regime::FourHours => (below(grouped, 500, 500) || pilot).then_some(P21_51_2),
+            Regime::YearlyHours => (below(grouped, 400, 400) || pilot).then_some(P23_51_2_F25),
             Regime::EveryQuarterHour => {
-                if t < Decimal::TWO && FESTLEGUNG_2KW.is_none_or(|d| year <= d.year()) {
+                if grouped < Decimal::TWO && FESTLEGUNG_2KW.is_none_or(|d| year <= d.year()) {
                     Some(P23_51_2_NR2)
-                } else if t < Decimal::ONE_HUNDRED {
-                    match plant.smart_meter {
+                } else if grouped < Decimal::ONE_HUNDRED {
+                    match facts.smart_meter {
                         Some(SmartMeter::Installed(d)) if year > d.year() => None,
+                        Some(SmartMeter::InstalledBefore(from)) if year >= from => None,
+                        Some(SmartMeter::InstalledBefore(_)) => {
+                            return Err(Error::MissingFact { fact: Fact::SmartMeter, basis: P23_51_2_NR1 });
+                        }
                         _ => Some(P23_51_2_NR1),
                     }
                 } else {
                     None
                 }
             }
-        }
+        })
     }
 
     /// The provisions that decide this plant's quarter hours on a Berlin day: the rule, or the
     /// exemption that day. The six-hour rule is cited by the paragraph in force on the day
-    /// (EEG 2014 in 2016, EEG 2017 to 2020, EEG 2021 from 2021).
-    pub fn basis_on(&self, day: Date) -> Basis {
+    /// (EEG 2014 in 2016, EEG 2017 to 2020, EEG 2021 from 2021). Fails as
+    /// [`exemption_on`](Self::exemption_on).
+    pub fn basis_on(&self, day: Date) -> Result<Basis, Error> {
         if self.regime == Regime::NotApplicable {
-            return Basis::from_slice(&[P14_24_3_NR1]);
+            return Ok(Basis::from_slice(&[P14_24_3_NR1]));
         }
-        if let Some(exemption) = self.exemption_on(day) {
-            return Basis::from_slice(&[exemption]);
+        if let Some(exemption) = self.exemption_on(day)? {
+            return Ok(Basis::from_slice(&[exemption]));
         }
         let base = match self.regime {
             Regime::SixHours if day.year() <= 2016 => Basis::from_slice(&[P14_24_1]),
@@ -263,41 +332,57 @@ impl Rule {
             Regime::YearlyHours => Basis::from_slice(&[P23_51_1_F25, P23_100_46]),
             Regime::EveryQuarterHour => Basis::from_slice(&[P23_51_1]),
             Regime::TwoCents | Regime::NotApplicable => {
-                return Basis::from_slice(&[P23_51B, P23_100_37]);
+                return Ok(Basis::from_slice(&[P23_51B, P23_100_37]));
             }
         };
         let abs_45 = match self.regime {
             Regime::EveryQuarterHour => day >= ABS_45_FROM && day < SWITCH_DAY,
             _ => day >= ABS_45_FROM,
         };
-        if abs_45 { base.with(P23_100_45) } else { base }
+        Ok(if abs_45 { base.with(P23_100_45) } else { base })
     }
 
     /// How the rule decides on a Berlin day. A run across New Year takes the hours of the day
-    /// it starts on.
-    pub fn granularity_on(&self, day: Date) -> Granularity {
-        if self.regime == Regime::NotApplicable || self.exemption_on(day).is_some() {
-            return Granularity::NotApplicable;
+    /// it starts on. Fails as [`exemption_on`](Self::exemption_on).
+    pub fn granularity_on(&self, day: Date) -> Result<Granularity, Error> {
+        if self.exemption_on(day)?.is_some() {
+            return Ok(Granularity::NotApplicable);
         }
+        Ok(self.bare_granularity(day))
+    }
+
+    /// The granularity with no exemption looked at.
+    fn bare_granularity(&self, day: Date) -> Granularity {
         match self.regime {
+            Regime::NotApplicable => Granularity::NotApplicable,
             Regime::SixHours => Granularity::HourRuns { hours: 6 },
             Regime::FourHours => Granularity::HourRuns { hours: 4 },
             Regime::YearlyHours => Granularity::HourRuns { hours: yearly_threshold(day.year()) },
-            _ => Granularity::PerQuarterHour,
+            Regime::EveryQuarterHour | Regime::TwoCents => Granularity::PerQuarterHour,
         }
     }
 
-    /// Whether one quarter hour is zeroed, from its own price — `None` when the rule needs the
-    /// run around it ([`Granularity::HourRuns`]); use [`Rule::apply`] then.
+    /// Whether one quarter hour is zeroed, from its own price — `Ok(None)` when the rule needs
+    /// the run around it ([`Granularity::HourRuns`]); use [`Rule::apply`] then.
     ///
     /// Before delivery 2025-10-01 the spot price is the hourly price (§ 100 Abs. 45 S. 1):
     /// pass the hour's price for each of its quarter hours.
-    pub fn zeroes(&self, quarter_hour: QuarterHour, price: Price) -> Option<bool> {
-        match self.granularity_on(quarter_hour.berlin_date()) {
-            Granularity::NotApplicable => Some(false),
-            Granularity::PerQuarterHour => Some(self.zeroes_price(price.as_ct_per_kwh().cmp(&self.limit()))),
-            Granularity::HourRuns { .. } => None,
+    ///
+    /// Fails as [`exemption_on`](Self::exemption_on), but only for a price the rule would zero:
+    /// a quarter hour paid either way is `Ok(Some(false))`.
+    pub fn zeroes(&self, quarter_hour: QuarterHour, price: Price) -> Result<Option<bool>, Error> {
+        let day = quarter_hour.berlin_date();
+        let bare = match self.bare_granularity(day) {
+            Granularity::NotApplicable => return Ok(Some(false)),
+            Granularity::PerQuarterHour => self.zeroes_price(price.as_ct_per_kwh().cmp(&self.limit())),
+            Granularity::HourRuns { .. } => {
+                return Ok(if self.exemption_on(day)?.is_some() { Some(false) } else { None });
+            }
+        };
+        if !bare {
+            return Ok(Some(false));
         }
+        Ok(Some(self.exemption_on(day)?.is_none()))
     }
 
     fn limit(&self) -> Decimal {
@@ -586,7 +671,19 @@ impl<'a> Classification<'a> {
         let abs = self.start + off;
         let day = QuarterHour::from_index(abs).berlin_date();
         let rule = &self.rule;
-        match rule.granularity_on(day) {
+        let unknown = match rule.exemption_on(day) {
+            Ok(Some(_)) => return Status::Paid,
+            Ok(None) => false,
+            Err(_) => true,
+        };
+        // An unknown exemption leaves a quarter hour paid if the rule would pay it anyway.
+        let status = self.bare_status(off, abs, day, cache);
+        if unknown && status != Status::Paid { Status::Undetermined } else { status }
+    }
+
+    fn bare_status(&self, off: i64, abs: i64, day: Date, cache: &mut Option<Cached>) -> Status {
+        let rule = &self.rule;
+        match rule.bare_granularity(day) {
             Granularity::NotApplicable => Status::Paid,
             Granularity::PerQuarterHour => {
                 let ord = if abs >= SWITCH.index() {

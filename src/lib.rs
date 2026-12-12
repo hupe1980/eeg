@@ -3,8 +3,8 @@
 //!
 //! - **Negative prices** — § 51 in every version in force (none before 2016, six hours, four
 //!   hours, the 2023 rule whose threshold moves with the calendar year, every quarter hour
-//!   from 25.02.2025) and § 51b for tendered biogas: [`Plant::negative_price_rule`],
-//!   [`Rule::apply`].
+//!   from 25.02.2025) and § 51b for tendered biogas: [`Plant::regime`],
+//!   [`Plant::negative_price_rule`], [`Regime::rule`] for stated facts, [`Rule::apply`].
 //! - **Values** — the solar anzulegender Wert for commissioning since 08/2014 with degression,
 //!   size bands and grouping, onshore wind awards corrected by the site (§ 36h), the feed-in
 //!   tariff, the Ausfallvergütung and the Mieterstromzuschlag: [`Plant::applicable_value`],
@@ -31,7 +31,7 @@
 //! assert_eq!(view.status(start), Some(Status::Paid));            // 12:00 – 13:00: mean +2.25
 //! assert_eq!(view.status(start + 7), Some(Status::Zeroed));   // 13:45 — the whole hour, though +1
 //! assert_eq!(view.zeroed_quarter_hours(), 8);
-//! println!("{}", rule.basis_on(start.berlin_date()));
+//! println!("{}", rule.basis_on(start.berlin_date())?);
 //! // § 51 Abs. 1 EEG 2023 (F. 24.02.2025) · § 100 Abs. 46 EEG 2023 · § 100 Abs. 45 EEG 2023
 //! # Ok::<(), eeg::Error>(())
 //! ```
@@ -77,8 +77,8 @@ mod unit;
 mod value;
 
 pub use error::{Error, Fact, Subject};
-pub use negative_prices::{Classification, Granularity, Regime, Rule, Run, Status};
-pub use plant::{Fuel, Plant, Region, SiteQuality, SmartMeter, Solar, Technology, Tender, Version};
+pub use negative_prices::{Classification, Exemptions, Granularity, Regime, Rule, Run, Status};
+pub use plant::{Award, Fuel, Plant, Region, SiteQuality, SmartMeter, Solar, Technology, Tender, Version};
 pub use provision::{Basis, Cited, Law, Provision};
 pub use support::Extension;
 pub use time::{Date, QuarterHour};

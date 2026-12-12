@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0 (2026-12-12)
+
+**Fixed**
+
+- Under EEG 2021, § 51 Abs. 2 groups plants by § 24 Abs. 1 only from 27.07.2021: before, the
+  plant's own capacity decides the 500 kW exemption.
+
+**Added**
+
+- `Plant::regime`: the § 51 version without the exemption facts.
+- `Tender::bid`: a won bid round without its award, enough for the version. `Award` holds the
+  Zuschlag date and value; `Fact::Award` names it where an answer reads it.
+- `Regime::rule` with `Exemptions`: the exemptions from stated facts, without the plant's dates.
+- `SmartMeter::InstalledBefore(year)`: installed in some earlier year. Days before it have an
+  unknown exemption: `Error::MissingFact`, or `Status::Undetermined` where the price would be
+  zeroed.
+
+**Changed (breaking)**
+
+- `Tender` is `{ bid_date, award: Option<Award> }`; build it with `Tender::bid` or
+  `Tender::awarded`.
+- `Rule::exemption_on`, `basis_on`, `granularity_on` and `zeroes` return `Result`.
+
 ## 0.3.0 (2026-12-11)
 
 **Fixed**

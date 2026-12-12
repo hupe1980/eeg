@@ -54,7 +54,7 @@ text = "The text of a provision as in force on a date. Transition rules keep old
 [[extra.terms]]
 term = "Gebotstermin"
 en = "bid date"
-text = "The deadline of a tender round. For tendered plants it chooses the law together with commissioning: the older regime applies if either date is before the cut. eeg: `Tender::bid_date`."
+text = "The deadline of a tender round. For tendered plants it chooses the law together with commissioning: the older regime applies if either date is before the cut. eeg: `Tender::bid`."
 
 [[extra.terms]]
 term = "Gütefaktor"
@@ -119,7 +119,7 @@ text = "The unit in which the current § 51a extends the support period of solar
 [[extra.terms]]
 term = "Zuschlag"
 en = "award"
-text = "The award in a tender, with the awarded value. Its date decides between the monthly and the annual market value. eeg: `Tender::award_date`, `Tender::value`."
+text = "The award in a tender, with the awarded value. Its date decides between the monthly and the annual market value; the bid date alone decides the § 51 version. eeg: `Award`, `Tender::awarded`."
 +++
 
 The EEG is German law, and its terms do not translate one to one. eeg's documentation uses the

@@ -2,8 +2,8 @@
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
-    Date, Error, Extension, Fact, Fuel, Granularity, Kilowatt, Law, Plant, Price, QuarterHour, Regime,
-    SmartMeter, Solar, Status, Technology, Tender,
+    Date, Error, Exemptions, Extension, Fact, Fuel, Granularity, Kilowatt, Law, Plant, Price, QuarterHour,
+    Regime, SmartMeter, Solar, Status, Technology, Tender,
 };
 use rust_decimal_macros::dec;
 
@@ -52,7 +52,7 @@ fn statuses(view: &eeg::Classification<'_>) -> String {
 fn two_hours_in_2026_by_the_hour_mean() {
     let rule = rooftop(dec!(750), d(2023, 6, 1)).negative_price_rule().unwrap();
     assert_eq!(rule.regime(), Regime::YearlyHours);
-    assert_eq!(rule.granularity_on(d(2026, 3, 1)), Granularity::HourRuns { hours: 2 });
+    assert_eq!(rule.granularity_on(d(2026, 3, 1)), Ok(Granularity::HourRuns { hours: 2 }));
     // 10:00 positive; 11:00 and 12:00 negative on average (12:15 is positive); 13:00 positive;
     // 14:00 negative alone.
     let prices = quarter_hours(
@@ -69,7 +69,7 @@ fn two_hours_in_2026_by_the_hour_mean() {
 #[test]
 fn three_hours_in_2024() {
     let rule = rooftop(dec!(750), d(2023, 6, 1)).negative_price_rule().unwrap();
-    assert_eq!(rule.granularity_on(d(2024, 5, 12)), Granularity::HourRuns { hours: 3 });
+    assert_eq!(rule.granularity_on(d(2024, 5, 12)), Ok(Granularity::HourRuns { hours: 3 }));
     // Hourly prices, 2024: a two-hour run is paid, a three-hour run zeroed.
     let prices = hours(at(d(2024, 5, 12), 9), &[5, -1, -1, 5, -1, -1, -1, 5]);
     let view = rule.apply(&prices).unwrap();
@@ -81,7 +81,7 @@ fn no_rule_before_2016() {
     let plant = rooftop(dec!(750), d(2015, 12, 31));
     let rule = plant.negative_price_rule().unwrap();
     assert_eq!(rule.regime(), Regime::NotApplicable);
-    assert!(rule.basis_on(d(2026, 3, 1)).cites(Law::Eeg2014, "§ 24 Abs. 3 Nr. 1"));
+    assert!(rule.basis_on(d(2026, 3, 1)).unwrap().cites(Law::Eeg2014, "§ 24 Abs. 3 Nr. 1"));
     let prices = hours_as_quarter_hours(at(d(2026, 3, 1), 0), &[-50; 24]);
     assert_eq!(rule.apply(&prices).unwrap().zeroed_quarter_hours(), 0);
     assert_eq!(plant.extension(&[(2026, 400)]).unwrap().into_value(), Extension::None);
@@ -93,9 +93,9 @@ fn smart_meter_exemption_ends_with_the_year() {
         .with_smart_meter(SmartMeter::Installed(d(2026, 3, 10)));
     let rule = plant.negative_price_rule().unwrap();
     let neg = Price::eur_per_mwh(dec!(-1));
-    assert_eq!(rule.zeroes(at(d(2026, 12, 31), 23) + 3, neg), Some(false));
-    assert_eq!(rule.zeroes(at(d(2027, 1, 1), 0), neg), Some(true));
-    assert!(rule.basis_on(d(2026, 6, 1)).cites(Law::Eeg2023, "§ 51 Abs. 2 Nr. 1"));
+    assert_eq!(rule.zeroes(at(d(2026, 12, 31), 23) + 3, neg), Ok(Some(false)));
+    assert_eq!(rule.zeroes(at(d(2027, 1, 1), 0), neg), Ok(Some(true)));
+    assert!(rule.basis_on(d(2026, 6, 1)).unwrap().cites(Law::Eeg2023, "§ 51 Abs. 2 Nr. 1"));
     // Across New Year in one series.
     let prices = quarter_hours(at(d(2026, 12, 31), 23), &[-1, -1, -1, -1, -1, -1, -1, -1]);
     assert_eq!(statuses(&rule.apply(&prices).unwrap()), "....ZZZZ");
@@ -186,16 +186,15 @@ fn resolution_changes_only_at_the_switch() {
 
 #[test]
 fn two_cents_at_or_below() {
-    let tender =
-        Tender { bid_date: d(2025, 4, 1), award_date: d(2025, 6, 1), value: Price::ct_per_kwh(dec!(19)) };
+    let tender = Tender::awarded(d(2025, 4, 1), d(2025, 6, 1), Price::ct_per_kwh(dec!(19)));
     let plant =
         Plant::new(Technology::Biomass(Fuel::Biogas), Kilowatt::new(dec!(800)).unwrap(), d(2025, 9, 1))
             .with_tender(tender);
     let rule = plant.negative_price_rule().unwrap();
     assert_eq!(rule.regime(), Regime::TwoCents);
     let q = at(d(2026, 5, 1), 12);
-    assert_eq!(rule.zeroes(q, Price::eur_per_mwh(dec!(20.00))), Some(true));
-    assert_eq!(rule.zeroes(q, Price::eur_per_mwh(dec!(20.01))), Some(false));
+    assert_eq!(rule.zeroes(q, Price::eur_per_mwh(dec!(20.00))), Ok(Some(true)));
+    assert_eq!(rule.zeroes(q, Price::eur_per_mwh(dec!(20.01))), Ok(Some(false)));
     // § 100 Abs. 37: a bid of 2024 stays under § 51 F. 24.02.2025.
     let older = Tender { bid_date: d(2024, 10, 1), ..tender };
     let rule = plant.with_tender(older).negative_price_rule().unwrap();
@@ -210,7 +209,7 @@ fn two_cents_at_or_below() {
 #[test]
 fn a_regime_alone_has_its_threshold_and_no_exemption() {
     let hours_on = |regime: Regime, day| match regime.rule_without_exemptions().granularity_on(day) {
-        Granularity::HourRuns { hours } => hours,
+        Ok(Granularity::HourRuns { hours }) => hours,
         other => panic!("{regime:?}: {other:?}"),
     };
     let days =
@@ -221,35 +220,35 @@ fn a_regime_alone_has_its_threshold_and_no_exemption() {
 
     let q = at(d(2026, 5, 1), 12);
     let two_cents = Regime::TwoCents.rule_without_exemptions();
-    assert_eq!(two_cents.zeroes(q, Price::ct_per_kwh(dec!(2.000))), Some(true));
-    assert_eq!(two_cents.zeroes(q, Price::ct_per_kwh(dec!(2.001))), Some(false));
+    assert_eq!(two_cents.zeroes(q, Price::ct_per_kwh(dec!(2.000))), Ok(Some(true)));
+    assert_eq!(two_cents.zeroes(q, Price::ct_per_kwh(dec!(2.001))), Ok(Some(false)));
     let series = [(q, Price::ct_per_kwh(dec!(2.000))), (q.next(), Price::ct_per_kwh(dec!(2.001)))];
     assert_eq!(statuses(&two_cents.apply(&series).unwrap()), "Z.");
 
     let current = Regime::EveryQuarterHour.rule_without_exemptions();
-    assert_eq!(current.zeroes(q, Price::ct_per_kwh(dec!(0))), Some(false));
-    assert_eq!(current.zeroes(q, Price::ct_per_kwh(dec!(-0.001))), Some(true));
+    assert_eq!(current.zeroes(q, Price::ct_per_kwh(dec!(0))), Ok(Some(false)));
+    assert_eq!(current.zeroes(q, Price::ct_per_kwh(dec!(-0.001))), Ok(Some(true)));
     let none = Regime::NotApplicable.rule_without_exemptions();
-    assert_eq!(none.granularity_on(d(2026, 5, 1)), Granularity::NotApplicable);
+    assert_eq!(none.granularity_on(d(2026, 5, 1)), Ok(Granularity::NotApplicable));
 
     // An exempt plant is paid; its regime alone still classifies, and cites the rule.
     let small = rooftop(dec!(300), d(2023, 6, 1)).negative_price_rule().unwrap();
-    assert_eq!(small.granularity_on(d(2026, 5, 1)), Granularity::NotApplicable);
+    assert_eq!(small.granularity_on(d(2026, 5, 1)), Ok(Granularity::NotApplicable));
     assert_eq!(
-        small.exemption_on(d(2026, 5, 1)).unwrap().to_string(),
+        small.exemption_on(d(2026, 5, 1)).unwrap().unwrap().to_string(),
         "§ 51 Abs. 2 EEG 2023 (F. 24.02.2025)"
     );
     let alone = small.regime().rule_without_exemptions();
-    assert_eq!(alone.exemption_on(d(2026, 5, 1)), None);
+    assert_eq!(alone.exemption_on(d(2026, 5, 1)), Ok(None));
     // No exemption from a rule that does not exist.
     let old = rooftop(dec!(5), d(2015, 6, 1)).negative_price_rule().unwrap();
-    assert_eq!(old.exemption_on(d(2026, 5, 1)), None);
+    assert_eq!(old.exemption_on(d(2026, 5, 1)), Ok(None));
     // Exempt until the end of the year the smart meter comes.
     let metered = rooftop(dec!(50), d(2025, 6, 1)).with_smart_meter(SmartMeter::Installed(d(2026, 3, 1)));
     let metered = metered.negative_price_rule().unwrap();
-    assert_eq!(metered.exemption_on(d(2026, 12, 31)).unwrap().para, "§ 51 Abs. 2 Nr. 1");
-    assert_eq!(metered.exemption_on(d(2027, 1, 1)), None);
-    assert!(alone.basis_on(d(2026, 5, 1)).cites(Law::Eeg2023, "§ 51 Abs. 1"));
+    assert_eq!(metered.exemption_on(d(2026, 12, 31)).unwrap().unwrap().para, "§ 51 Abs. 2 Nr. 1");
+    assert_eq!(metered.exemption_on(d(2027, 1, 1)), Ok(None));
+    assert!(alone.basis_on(d(2026, 5, 1)).unwrap().cites(Law::Eeg2023, "§ 51 Abs. 1"));
     let prices =
         quarter_hours(at(d(2026, 5, 1), 12), &[5, 5, 5, 5, -1, -1, -1, -1, -1, -1, -1, -1, 5, 5, 5, 5]);
     assert_eq!(statuses(&small.apply(&prices).unwrap()), "................");
@@ -270,8 +269,7 @@ fn run_across_new_year_takes_the_threshold_of_its_start() {
 
 #[test]
 fn a_2022_bid_commissioned_2024_stays_in_its_law() {
-    let tender =
-        Tender { bid_date: d(2022, 6, 1), award_date: d(2022, 8, 1), value: Price::ct_per_kwh(dec!(5.5)) };
+    let tender = Tender::awarded(d(2022, 6, 1), d(2022, 8, 1), Price::ct_per_kwh(dec!(5.5)));
     let plant = rooftop(dec!(900), d(2024, 3, 1)).with_tender(tender);
     assert_eq!(plant.negative_price_rule().unwrap().regime(), Regime::FourHours);
     assert_eq!(plant.version().unwrap(), eeg::Version::Eeg2021);
@@ -337,35 +335,35 @@ fn six_hour_exemptions() {
     let day = d(2026, 5, 3);
     assert_eq!(
         wind(dec!(2990)).negative_price_rule().unwrap().granularity_on(day),
-        Granularity::NotApplicable
+        Ok(Granularity::NotApplicable)
     );
     assert_eq!(
         wind(dec!(3000)).negative_price_rule().unwrap().granularity_on(day),
-        Granularity::HourRuns { hours: 6 }
+        Ok(Granularity::HourRuns { hours: 6 })
     );
     assert_eq!(
         wind(dec!(3000)).with_pilot_wind().negative_price_rule().unwrap().granularity_on(day),
-        Granularity::NotApplicable
+        Ok(Granularity::NotApplicable)
     );
     // Grouped under § 24 Abs. 1: two 300 kW plants count as 600 kW.
     let grouped =
         rooftop(dec!(300), d(2019, 3, 1)).with_threshold_capacity(Kilowatt::new(dec!(600)).unwrap());
     assert_eq!(
         grouped.negative_price_rule().unwrap().granularity_on(day),
-        Granularity::HourRuns { hours: 6 }
+        Ok(Granularity::HourRuns { hours: 6 })
     );
     assert_eq!(
         rooftop(dec!(300), d(2019, 3, 1)).negative_price_rule().unwrap().granularity_on(day),
-        Granularity::NotApplicable
+        Ok(Granularity::NotApplicable)
     );
     // The paragraph moves with the event: EEG 2014 in 2016, EEG 2017 to 2020, EEG 2021 after.
     let rule = rooftop(dec!(600), d(2016, 3, 1)).negative_price_rule().unwrap();
-    assert!(rule.basis_on(d(2016, 6, 1)).cites(Law::Eeg2014, "§ 24 Abs. 1"));
-    assert!(rule.basis_on(d(2018, 6, 1)).cites(Law::Eeg2017, "§ 51 Abs. 1"));
-    assert!(rule.basis_on(d(2026, 6, 1)).cites(Law::Eeg2021, "§ 100 Abs. 2 Nr. 13"));
+    assert!(rule.basis_on(d(2016, 6, 1)).unwrap().cites(Law::Eeg2014, "§ 24 Abs. 1"));
+    assert!(rule.basis_on(d(2018, 6, 1)).unwrap().cites(Law::Eeg2017, "§ 51 Abs. 1"));
+    assert!(rule.basis_on(d(2026, 6, 1)).unwrap().cites(Law::Eeg2021, "§ 100 Abs. 2 Nr. 13"));
     let demo = rooftop(dec!(600), d(2016, 3, 1)).with_demonstration().negative_price_rule().unwrap();
-    assert_eq!(demo.granularity_on(d(2016, 6, 1)), Granularity::NotApplicable);
-    assert_eq!(demo.granularity_on(d(2017, 6, 1)), Granularity::HourRuns { hours: 6 });
+    assert_eq!(demo.granularity_on(d(2016, 6, 1)), Ok(Granularity::NotApplicable));
+    assert_eq!(demo.granularity_on(d(2017, 6, 1)), Ok(Granularity::HourRuns { hours: 6 }));
 }
 
 #[test]
@@ -378,9 +376,9 @@ fn opt_in_is_refused_until_approved() {
 #[test]
 fn hour_rules_need_the_series() {
     let rule = rooftop(dec!(750), d(2023, 6, 1)).negative_price_rule().unwrap();
-    assert_eq!(rule.zeroes(at(d(2026, 5, 1), 12), Price::eur_per_mwh(dec!(-1))), None);
+    assert_eq!(rule.zeroes(at(d(2026, 5, 1), 12), Price::eur_per_mwh(dec!(-1))), Ok(None));
     let small = rooftop(dec!(300), d(2023, 6, 1)).negative_price_rule().unwrap();
-    assert_eq!(small.zeroes(at(d(2026, 5, 1), 12), Price::eur_per_mwh(dec!(-1))), Some(false));
+    assert_eq!(small.zeroes(at(d(2026, 5, 1), 12), Price::eur_per_mwh(dec!(-1))), Ok(Some(false)));
 }
 
 #[test]
@@ -400,20 +398,23 @@ fn four_plants_at_the_exemption_edges() {
     assert_eq!(old.regime(), Regime::NotApplicable);
     // 2018 at 300 kW: under the six-hour rule, but below its 500 kW exemption.
     let small = rooftop(dec!(300), d(2018, 6, 1)).negative_price_rule().unwrap();
-    assert_eq!((small.regime(), small.granularity_on(day)), (Regime::SixHours, Granularity::NotApplicable));
+    assert_eq!(
+        (small.regime(), small.granularity_on(day)),
+        (Regime::SixHours, Ok(Granularity::NotApplicable))
+    );
     // 2023 at 500 kW: the 2023 version exempts only below 400 kW, so two hours in 2026.
     let mid = rooftop(dec!(500), d(2023, 6, 1)).negative_price_rule().unwrap();
     assert_eq!(
         (mid.regime(), mid.granularity_on(day)),
-        (Regime::YearlyHours, Granularity::HourRuns { hours: 2 })
+        (Regime::YearlyHours, Ok(Granularity::HourRuns { hours: 2 }))
     );
     // 2025 at 80 kW: the smart meter decides, from the year after it is installed.
     let new = rooftop(dec!(80), d(2025, 6, 1));
     assert!(matches!(new.negative_price_rule(), Err(Error::MissingFact { fact: Fact::SmartMeter, .. })));
     let without = new.with_smart_meter(SmartMeter::None).negative_price_rule().unwrap();
-    assert_eq!(without.granularity_on(day), Granularity::NotApplicable);
+    assert_eq!(without.granularity_on(day), Ok(Granularity::NotApplicable));
     let with = new.with_smart_meter(SmartMeter::Installed(d(2025, 9, 1))).negative_price_rule().unwrap();
-    assert_eq!(with.granularity_on(day), Granularity::PerQuarterHour);
+    assert_eq!(with.granularity_on(day), Ok(Granularity::PerQuarterHour));
 }
 
 #[test]
@@ -452,8 +453,7 @@ fn edges_found_in_review() {
     assert_eq!(one_hour.apply(&prices).unwrap().status(start), Some(Status::Zeroed));
 
     // A 2015 bid does not take a plant commissioned in 2017 out of § 51.
-    let tender =
-        Tender { bid_date: d(2015, 8, 1), award_date: d(2015, 9, 1), value: Price::ct_per_kwh(dec!(8.49)) };
+    let tender = Tender::awarded(d(2015, 8, 1), d(2015, 9, 1), Price::ct_per_kwh(dec!(8.49)));
     let pilot =
         Plant::solar(Solar::Other, Kilowatt::new(dec!(5000)).unwrap(), d(2017, 3, 1)).with_tender(tender);
     assert_eq!(pilot.negative_price_rule().unwrap().regime(), Regime::SixHours);
@@ -462,4 +462,142 @@ fn edges_found_in_review() {
     let big = Plant::solar(Solar::Other, Kilowatt::new(dec!(5000)).unwrap(), d(2026, 8, 15))
         .with_threshold_capacity(Kilowatt::new(dec!(10)).unwrap());
     assert!(matches!(big.applicable_value(), Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })));
+}
+
+fn kw(v: Decimal) -> Kilowatt {
+    Kilowatt::new(v).unwrap()
+}
+
+fn facts(technology: Technology, capacity: Decimal, smart_meter: Option<SmartMeter>) -> Exemptions {
+    Exemptions {
+        technology,
+        capacity: kw(capacity),
+        grouped_capacity: kw(capacity),
+        smart_meter,
+        pilot_wind: false,
+        demonstration: false,
+    }
+}
+
+const SOLAR: Technology = Technology::Solar(Solar::Other);
+
+#[test]
+fn cohort_2023_from_the_bid_round_alone() {
+    // Commissioned after 24.02.2025 from a 2023 round: § 100 Abs. 46 keeps it on F. 24.02.2025.
+    let day = d(2025, 6, 1);
+    for (kilowatts, exempt) in [(dec!(399), true), (dec!(400), false)] {
+        let plant =
+            Plant::solar(Solar::Other, kw(kilowatts), d(2025, 4, 1)).with_tender(Tender::bid(d(2023, 6, 1)));
+        assert_eq!(plant.regime(), Ok(Regime::YearlyHours));
+        let rule = plant.negative_price_rule().unwrap();
+        assert_eq!(rule.exemption_on(day).unwrap().is_some(), exempt, "{kilowatts} kW");
+        // The same from the qualified facts.
+        let from_facts = Regime::YearlyHours.rule(facts(SOLAR, kilowatts, None)).unwrap();
+        assert_eq!(from_facts.exemption_on(day), rule.exemption_on(day));
+    }
+    // Without the bid round the plant falls under the current rule.
+    let alone = Plant::solar(Solar::Other, kw(dec!(400)), d(2025, 4, 1));
+    assert_eq!(alone.regime(), Ok(Regime::EveryQuarterHour));
+}
+
+#[test]
+fn cohort_needs_no_exemption_facts() {
+    let plant = rooftop(dec!(50), d(2025, 6, 1));
+    assert_eq!(plant.regime(), Ok(Regime::EveryQuarterHour));
+    assert!(matches!(plant.negative_price_rule(), Err(Error::MissingFact { fact: Fact::SmartMeter, .. })));
+    assert!(matches!(
+        Regime::EveryQuarterHour.rule(facts(SOLAR, dec!(50), None)),
+        Err(Error::MissingFact { fact: Fact::SmartMeter, .. })
+    ));
+    let opted = rooftop(dec!(50), d(2023, 6, 1)).with_opt_in(d(2025, 6, 1));
+    assert!(matches!(opted.regime(), Err(Error::AwaitsStateAid { .. })));
+}
+
+#[test]
+fn qualified_demonstration_project_by_billing_year() {
+    let demo = Exemptions { demonstration: true, ..facts(SOLAR, dec!(800), None) };
+    let rule = Regime::SixHours.rule(demo).unwrap();
+    assert_eq!(rule.basis_on(d(2016, 6, 1)).unwrap().to_string(), "§ 24 Abs. 3 EEG 2014");
+    assert_eq!(rule.exemption_on(d(2017, 6, 1)), Ok(None));
+}
+
+#[test]
+fn qualified_smart_meter_installed_before_a_year() {
+    let rule = Regime::EveryQuarterHour
+        .rule(facts(SOLAR, dec!(50), Some(SmartMeter::InstalledBefore(2026))))
+        .unwrap();
+    assert_eq!(rule.exemption_on(d(2026, 1, 1)), Ok(None));
+    assert!(matches!(
+        rule.exemption_on(d(2025, 12, 31)),
+        Err(Error::MissingFact { fact: Fact::SmartMeter, .. })
+    ));
+    assert!(rule.basis_on(d(2025, 6, 1)).is_err());
+    assert!(rule.granularity_on(d(2025, 6, 1)).is_err());
+    // A price paid either way needs no fact; a negative one does.
+    let q = QuarterHour::start_of(d(2025, 12, 1)) + 48;
+    assert_eq!(rule.zeroes(q, Price::eur_per_mwh(dec!(1))), Ok(Some(false)));
+    assert!(rule.zeroes(q, Price::eur_per_mwh(dec!(-1))).is_err());
+    let q = QuarterHour::start_of(d(2026, 12, 1)) + 48;
+    assert_eq!(rule.zeroes(q, Price::eur_per_mwh(dec!(-1))), Ok(Some(true)));
+}
+
+#[test]
+fn qualified_series_across_the_year() {
+    let rule = Regime::EveryQuarterHour
+        .rule(facts(SOLAR, dec!(50), Some(SmartMeter::InstalledBefore(2026))))
+        .unwrap();
+    // 31.12.2025 23:00 – 01.01.2026 01:00, Berlin: negative, positive, negative, positive per hour.
+    let start = QuarterHour::start_of(d(2025, 12, 31)) + 92;
+    let eur: Vec<i64> = (0..8).map(|i| if i % 2 == 0 { -5 } else { 5 }).collect();
+    let prices = quarter_hours(start, &eur);
+    let view = rule.apply(&prices).unwrap();
+    let statuses: Vec<Status> = view.iter().map(|(_, s)| s).collect();
+    use Status::{Paid, Undetermined, Zeroed};
+    assert_eq!(statuses, [Undetermined, Paid, Undetermined, Paid, Zeroed, Paid, Zeroed, Paid]);
+    assert_eq!(view.within_year(2026).zeroed_quarter_hours(), 2);
+    assert_eq!(view.within_year(2025).undetermined_quarter_hours(), 2);
+}
+
+#[test]
+fn qualified_pilot_wind_only_for_wind() {
+    let day = d(2024, 6, 1);
+    for (technology, exempt) in
+        [(Technology::WindOnshore, true), (Technology::WindOffshore, true), (SOLAR, false)]
+    {
+        let pilot = Exemptions { pilot_wind: true, ..facts(technology, dec!(5000), None) };
+        assert_eq!(Regime::YearlyHours.rule(pilot).unwrap().exemption_on(day).unwrap().is_some(), exempt);
+    }
+    // The current rule exempts no pilot.
+    let pilot = Exemptions { pilot_wind: true, ..facts(Technology::WindOnshore, dec!(5000), None) };
+    assert_eq!(Regime::EveryQuarterHour.rule(pilot).unwrap().exemption_on(d(2026, 6, 1)), Ok(None));
+}
+
+#[test]
+fn eeg_2021_groups_only_from_27_july_2021() {
+    // 300 kW of its own, 600 kW grouped: § 51 Abs. 2 EEG 2021 referred to § 24 Abs. 1 only from
+    // 27.07.2021 (Art. 11 of the Act of 16.07.2021).
+    let plant = rooftop(dec!(300), d(2021, 3, 1)).with_threshold_capacity(kw(dec!(600)));
+    let rule = plant.negative_price_rule().unwrap();
+    assert_eq!(rule.exemption_on(d(2021, 7, 26)).unwrap().unwrap().to_string(), "§ 51 Abs. 2 EEG 2021");
+    assert_eq!(rule.exemption_on(d(2021, 7, 27)), Ok(None));
+}
+
+#[test]
+fn a_tendered_plant_without_award_asks_for_it() {
+    let award = |r: Result<_, Error>| matches!(r, Err(Error::MissingFact { fact: Fact::Award, .. }));
+    let solar =
+        Plant::solar(Solar::Other, kw(dec!(750)), d(2025, 4, 1)).with_tender(Tender::bid(d(2024, 6, 1)));
+    assert!(award(solar.applicable_value().map(|_| ())));
+    assert!(award(solar.market_value_basis().map(|_| ())));
+    assert!(solar.support_end().is_ok());
+    assert_eq!(solar.missing_facts().collect::<Vec<_>>(), [Fact::Award]);
+    // A stated value needs no award.
+    assert!(solar.with_value(Price::ct_per_kwh(dec!(5))).applicable_value().is_ok());
+    let wind = Plant::new(Technology::WindOnshore, kw(dec!(4200)), d(2024, 6, 1))
+        .with_tender(Tender::bid(d(2023, 5, 1)));
+    assert!(award(wind.support_end().map(|_| ())));
+    // Commissioned before 2023: the monthly market value whatever the award.
+    let older =
+        Plant::solar(Solar::Other, kw(dec!(750)), d(2022, 6, 1)).with_tender(Tender::bid(d(2022, 3, 1)));
+    assert!(older.market_value_basis().is_ok());
 }

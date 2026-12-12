@@ -13,7 +13,7 @@ fn rooftop(kw: Decimal, commissioned: Date) -> Plant {
 }
 
 fn awarded(technology: Technology, commissioned: Date, bid_date: Date, award_date: Date) -> Plant {
-    let tender = Tender { bid_date, award_date, value: Price::ct_per_kwh(dec!(6)) };
+    let tender = Tender::awarded(bid_date, award_date, Price::ct_per_kwh(dec!(6)));
     Plant::new(technology, Kilowatt::new(dec!(4200)).unwrap(), commissioned).with_tender(tender)
 }
 
@@ -95,18 +95,14 @@ fn extension() {
     assert_eq!(*ext.value(), Extension::FullLoadQuarterHours(1523)); // ⌈3045 / 2⌉
     assert!(ext.basis().cites(Law::Eeg2023, "§ 51a Abs. 2"));
     let wind = Plant::new(Technology::WindOnshore, Kilowatt::new(dec!(4200)).unwrap(), d(2025, 3, 1))
-        .with_tender(Tender {
-            bid_date: d(2025, 5, 1),
-            award_date: d(2025, 6, 1),
-            value: Price::ct_per_kwh(dec!(6.8)),
-        });
+        .with_tender(Tender::awarded(d(2025, 5, 1), d(2025, 6, 1), Price::ct_per_kwh(dec!(6.8))));
     assert_eq!(wind.extension(&[(2025, 2044), (2026, 1001)]).unwrap().into_value(), Extension::Days(32)); // ⌈3045 / 96⌉
     // Hour-based versions: tendered only, hours rounded up to days.
-    let tendered = rooftop(dec!(750), d(2023, 6, 1)).with_tender(Tender {
-        bid_date: d(2023, 3, 1),
-        award_date: d(2023, 4, 1),
-        value: Price::ct_per_kwh(dec!(5)),
-    });
+    let tendered = rooftop(dec!(750), d(2023, 6, 1)).with_tender(Tender::awarded(
+        d(2023, 3, 1),
+        d(2023, 4, 1),
+        Price::ct_per_kwh(dec!(5)),
+    ));
     assert_eq!(tendered.extension(&[(2024, 4 * 425)]).unwrap().into_value(), Extension::Days(18)); // ⌈425 / 24⌉
     assert_eq!(
         rooftop(dec!(750), d(2023, 6, 1)).extension(&[(2024, 1700)]).unwrap().into_value(),

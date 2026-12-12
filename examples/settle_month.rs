@@ -39,7 +39,7 @@ fn main() -> Result<(), eeg::Error> {
     let view = rule.apply(&prices)?;
     let may = view.within_month(Date::ymd(2026, 5, 1)?);
     assert_eq!(may.undetermined_quarter_hours(), 0, "the month is settled");
-    println!("basis:                {}", rule.basis_on(Date::ymd(2026, 5, 1)?));
+    println!("basis:                {}", rule.basis_on(Date::ymd(2026, 5, 1)?)?);
     println!("zeroed quarter hours: {}", may.zeroed_quarter_hours());
     println!("days affected:        {} (§ 51 Abs. 3)", may.affected_days());
     println!("kWh in zeroed slots:  {}", may.sum_over(metered.iter().copied())?);

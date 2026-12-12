@@ -7,11 +7,11 @@ use eeg::{Date, Error, Kilowatt, Plant, Price, Region, SiteQuality, Technology, 
 
 fn main() -> Result<(), Error> {
     // A 5.6 MW turbine, awarded 7.35 ct/kWh in May 2023, commissioned 01.04.2026.
-    let award = Tender {
-        bid_date: "2023-05-01".parse()?,
-        award_date: "2023-06-20".parse()?,
-        value: Price::ct_per_kwh(Decimal::new(735, 2)),
-    };
+    let award = Tender::awarded(
+        "2023-05-01".parse()?,
+        "2023-06-20".parse()?,
+        Price::ct_per_kwh(Decimal::new(735, 2)),
+    );
     let turbine =
         Plant::new(Technology::WindOnshore, Kilowatt::new(Decimal::from(5600))?, "2026-04-01".parse()?)
             .with_tender(award);

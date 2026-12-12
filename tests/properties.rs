@@ -3,8 +3,8 @@
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
-    Date, Fact, Fuel, Kilowatt, Law, Plant, Price, QuarterHour, Region, SiteQuality, SmartMeter, Solar,
-    Status, Technology, Tender,
+    Date, Exemptions, Fact, Fuel, Kilowatt, Law, Plant, Price, QuarterHour, Regime, Region, SiteQuality,
+    SmartMeter, Solar, Status, Technology, Tender,
 };
 use proptest::prelude::*;
 
@@ -15,11 +15,8 @@ fn plants() -> impl Strategy<Value = Plant> {
         let date = Date::ymd(y, m, 1).unwrap();
         let kw = Kilowatt::new(Decimal::from(kw)).unwrap();
         let plant = if biogas {
-            let tender = Tender {
-                bid_date: Date::ymd(2025, 4, 1).unwrap(),
-                award_date: date,
-                value: Price::ct_per_kwh(Decimal::TEN),
-            };
+            let tender =
+                Tender::awarded(Date::ymd(2025, 4, 1).unwrap(), date, Price::ct_per_kwh(Decimal::TEN));
             Plant::new(Technology::Biomass(Fuel::Biogas), kw, Date::ymd(2025, 6, 1).unwrap())
                 .with_tender(tender)
         } else {
@@ -71,8 +68,69 @@ fn series() -> impl Strategy<Value = Vec<(QuarterHour, Price)>> {
     )
 }
 
+fn technology() -> impl Strategy<Value = Technology> {
+    prop_oneof![
+        Just(Technology::Solar(Solar::Other)),
+        Just(Technology::WindOnshore),
+        Just(Technology::WindOffshore),
+        Just(Technology::Biomass(Fuel::Biogas)),
+    ]
+}
+
+fn smart_meter() -> impl Strategy<Value = Option<SmartMeter>> {
+    prop_oneof![
+        Just(None),
+        Just(Some(SmartMeter::None)),
+        (2015i32..2030).prop_map(|y| Some(SmartMeter::Installed(Date::ymd(y, 6, 1).unwrap()))),
+        (2015i32..2030).prop_map(|y| Some(SmartMeter::InstalledBefore(y))),
+        Just(Some(SmartMeter::InstalledBefore(i32::MIN))),
+        Just(Some(SmartMeter::InstalledBefore(i32::MAX))),
+    ]
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
+
+    /// SR-003: the rule from stated facts answers as the plant's rule, on every day.
+    #[test]
+    fn the_rule_from_facts_is_the_plants_rule(
+        technology in technology(), (y, m) in (2014i32..2027, 1u8..=12), own in 1u32..6000, extra in 0u32..3000,
+        meter in smart_meter(), pilot in any::<bool>(), demo in any::<bool>(), bid in prop::option::of(2014i32..2027),
+        days in prop::collection::vec((2015i32..2031, 1u8..=12, 1u8..=28), 1..20),
+    ) {
+        let capacity = Kilowatt::new(Decimal::from(own)).unwrap();
+        let grouped = Kilowatt::new(Decimal::from(own + extra)).unwrap();
+        let mut plant = Plant::new(technology, capacity, Date::ymd(y, m, 1).unwrap()).with_threshold_capacity(grouped);
+        if let Some(b) = bid { plant = plant.with_tender(Tender::bid(Date::ymd(b, 3, 1).unwrap())); }
+        if let Some(meter) = meter { plant = plant.with_smart_meter(meter); }
+        if pilot { plant = plant.with_pilot_wind(); }
+        if demo { plant = plant.with_demonstration(); }
+        let Ok(regime) = plant.regime() else { return Ok(()) };
+        let facts = Exemptions { technology, capacity, grouped_capacity: grouped, smart_meter: meter, pilot_wind: pilot, demonstration: demo };
+        let (a, b) = (plant.negative_price_rule(), regime.rule(facts));
+        prop_assert_eq!(a, b);
+        let Ok(rule) = a else { return Ok(()) };
+        for (y, m, d) in days {
+            let day = Date::ymd(y, m, d).unwrap();
+            prop_assert_eq!(rule.exemption_on(day), b.unwrap().exemption_on(day));
+            prop_assert_eq!(rule.basis_on(day).is_ok(), rule.granularity_on(day).is_ok());
+        }
+    }
+
+    /// SR-005: extreme facts never panic.
+    #[test]
+    fn extreme_facts_never_panic(technology in technology(), meter in smart_meter(), (y, m, d) in (1900i32..=2200, 1u8..=12, 1u8..=28), prices in series()) {
+        let max = Kilowatt::new(Decimal::MAX).unwrap();
+        let facts = Exemptions { technology, capacity: max, grouped_capacity: max, smart_meter: meter, pilot_wind: true, demonstration: true };
+        for regime in [Regime::NotApplicable, Regime::SixHours, Regime::FourHours, Regime::YearlyHours, Regime::EveryQuarterHour, Regime::TwoCents] {
+            if let Ok(rule) = regime.rule(facts) {
+                let day = Date::ymd(y, m, d).unwrap();
+                let _ = (rule.exemption_on(day), rule.basis_on(day), rule.granularity_on(day));
+                let view = rule.apply(&prices).unwrap();
+                let _ = view.undetermined_quarter_hours();
+            }
+        }
+    }
 
     #[test]
     fn nothing_panics(plant in plants(), prices in series(), quantities in prop::collection::vec(any::<i64>(), 0..300)) {
@@ -94,7 +152,7 @@ proptest! {
         let commissioned = Date::ymd(y, m, day).unwrap();
         let bid = Date::ymd(by, bm, 1).unwrap();
         let region = if south { Region::South } else { Region::Other };
-        let tender = Tender { bid_date: bid, award_date: bid, value: Price::ct_per_kwh(award) };
+        let tender = Tender::awarded(bid, bid, Price::ct_per_kwh(award));
         let kw = Kilowatt::new(Decimal::from(750)).unwrap();
         let group = Kilowatt::new(group).unwrap_or(kw);
         let mut wind = Plant::new(Technology::WindOnshore, kw, commissioned).with_tender(tender);

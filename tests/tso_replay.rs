@@ -81,11 +81,11 @@ fn versions() -> Vec<Version> {
     };
     let biogas =
         Plant::new(Technology::Biomass(Fuel::Biogas), Kilowatt::new(dec!(800)).unwrap(), date("2025-09-01"))
-            .with_tender(Tender {
-                bid_date: date("2025-04-01"),
-                award_date: date("2025-06-01"),
-                value: Price::ct_per_kwh(dec!(19.5)),
-            });
+            .with_tender(Tender::awarded(
+                date("2025-04-01"),
+                date("2025-06-01"),
+                Price::ct_per_kwh(dec!(19.5)),
+            ));
     let v = |name, table, plant, file, minutes| Version { name, table, plant, file, minutes };
     let mut versions = vec![
         v("Six hours", "6 Stunden", rooftop(dec!(600), "2018-05-01"), "nt_h_6h.txt", 60),

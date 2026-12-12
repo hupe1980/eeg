@@ -16,7 +16,9 @@ will check.
 | Floating-point error | decimals only; a CI check rejects `f32`/`f64` in the library; the hour mean is compared exactly and quantities are summed exactly, in any order |
 | €/MWh read as ct/kWh | `Price` is built only with its unit |
 | A site quality of 0.75 read as percent | 2 % or less is refused |
-| A regime used where a plant is exempt | the rule of a regime alone says so in its name; a plant's rule applies its exemptions |
+| A regime used where a plant is exempt | the rule of a regime alone says so in its name; a plant's rule, and a regime's rule from stated facts, apply the exemptions — one code path, property-tested equal |
+| An exemption guessed | a fact not known (the smart meter installed in some earlier year) is `MissingFact`, and a quarter hour the rule would zero that day `Undetermined` |
+| An award invented to get the version | the bid round is stated alone (`Tender::bid`); an answer that reads the award asks for it |
 | A malformed series | sorted, gapless, duplicate-free and aligned, checked in one pass, refused naming the position |
 | Crafted input | no panics on any input (property-tested with extreme decimals), no allocation, linear time; overflow is an error |
 | An unattributable answer | every answer carries its provisions; their text is snapshot-tested |

@@ -16,7 +16,7 @@ fn main() -> Result<(), eeg::Error> {
     .with_smart_meter(SmartMeter::Installed(Date::ymd(2025, 9, 1)?));
     let rule = plant.negative_price_rule()?;
     let day = Date::ymd(2026, 5, 17)?;
-    println!("{} — {}", rule.regime(), rule.basis_on(day));
+    println!("{} — {}", rule.regime(), rule.basis_on(day)?);
 
     // Tomorrow's day-ahead prices, €/MWh, one per quarter hour (a sunny Sunday in May).
     let start = QuarterHour::start_of(day);
@@ -31,7 +31,7 @@ fn main() -> Result<(), eeg::Error> {
 
     // Per quarter hour, from its own price — no series needed under the current version.
     for (q, p) in &prices {
-        if rule.zeroes(*q, *p) == Some(true) {
+        if rule.zeroes(*q, *p)? == Some(true) {
             println!("{q}  {p:.2}  zeroed: store, don't feed in");
         }
     }
