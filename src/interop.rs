@@ -117,9 +117,12 @@ mod serde_impls {
     /// `{"value": …, "basis": ["§ 48 Abs. 2 EEG 2023 (F. 15.05.2024)", …]}`.
     impl<T: Serialize> Serialize for Cited<T> {
         fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-            let mut st = s.serialize_struct("Cited", 2)?;
+            let mut st = s.serialize_struct("Cited", 2 + usize::from(self.held().is_some()))?;
             st.serialize_field("value", self.value())?;
             st.serialize_field("basis", self.basis())?;
+            if let Some(held) = self.held() {
+                st.serialize_field("held", &held)?;
+            }
             st.end()
         }
     }

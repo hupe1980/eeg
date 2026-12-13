@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 -I tests/test_release.py
+      - run: python3 -I tests/data/test_refresh.py
       - run: cargo test --locked --all-features
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets --all-features
@@ -40,6 +42,8 @@ jobs:
           cargo run --locked --example tomorrow
           cargo run --locked --example settle_month
           cargo run --locked --example support_end
+          cargo run --locked --example feed_in_cap
+          cargo run --locked --example eeg_2027
       - run: cargo package --locked
 
   msrv:
@@ -80,10 +84,12 @@ jobs:
       - name: install zola
         run: |
           set -euo pipefail
-          VERSION=0.23.4
-          curl -sSfL "https://github.com/getzola/zola/releases/download/v${VERSION}/zola-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
-            | tar xz -C /usr/local/bin zola
+          VERSION=0.23.6
+          curl -fsSL "https://github.com/getzola/zola/releases/download/v${VERSION}/zola-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o "$RUNNER_TEMP/zola.tar.gz"
+          echo "8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4  $RUNNER_TEMP/zola.tar.gz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/zola.tar.gz" -C /usr/local/bin zola
       - run: zola --root site build
+      - run: python3 -I tests/test_site.py
 
   deny:
     runs-on: ubuntu-latest

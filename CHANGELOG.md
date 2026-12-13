@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.0 (2026-12-13)
+
+### Breaking changes
+
+- Pass the delivery date to `applicable_value(day)`, `feed_in_tariff(day)` and
+  `market_premium(day, market_value)`.
+- Use `plant.version()` directly. It now returns `Version`.
+- Set `Exemptions::direct_marketing` when constructing exemptions. Use `None` if unknown.
+- For eligible statutory wind turbines, supply the turbine type and site quality or a final
+  value with `with_value`.
+
+### Added
+
+- `feed_in_cap(day)` returns both the export limit and the remote-control duty. It covers
+  grid-feeding solar since 2012 and newer cohorts from 25 February 2025. Use `LegacyControl`
+  for earlier arrangements, `CapGroup` for combined capacity and `ControlTest` for test dates.
+- `wind_reference()` derives the § 46 reference for eligible conventional turbines above
+  50 kW commissioned in 2025 or 2026.
+- `post_support_tariff` applies published deductions for 2023–27. `AnnualDeduction::on`
+  returns the source. `pass_through` accepts a caller-supplied deduction.
+- `Solar::Garden` and earlier support periods back to EEG 2000.
+- EEG 2027 preview covering solar values, tariffs, premiums, refinancing contributions,
+  pass-through, negative prices and export limits. The preview models BT-Drs. 21/9691.
+- English and German guides with shared examples, rate tables and a § 51 price chart.
+
+### Fixed
+
+- Preserve exact rounding ties for wind awards and reject lossy pass-through calculations.
+- Apply the correct § 48 citation to ground-mounted solar and the correct edition to gardens.
+- Report each missing fact once, including facts revealed by earlier answers.
+- Recheck price-only corrections, preserve both occurrences of the repeated autumn hour
+  and report gaps separately from mismatches.
+
 ## 0.4.0 (2026-12-12)
 
 **Fixed**

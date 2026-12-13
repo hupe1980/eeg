@@ -9,7 +9,7 @@ use crate::data::*;
 use crate::negative_prices::Regime;
 use crate::plant::{Technology, Tender};
 use crate::provision::{Basis, Law};
-use crate::{Cited, Date, Error, Fact, Plant, Subject};
+use crate::{Cited, Date, Error, Fact, Plant, Subject, Version};
 
 /// How far § 51a extends a plant's support period.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -87,8 +87,13 @@ impl Plant {
     /// - For tendered onshore wind the 20 years start at the latest 30 months after the award was
     ///   announced, even if the plant is commissioned later (§ 36i).
     ///
-    /// Other tendered plants (biomass has 10, 12 or 20 years; offshore wind follows the WindSeeG)
-    /// and plants commissioned before 2014-08-01 get [`Error::NoData`].
+    /// - Before 2014-08-01 the 20 years run past the commissioning year under the plant's own law
+    ///   (§ 9 Abs. 1 EEG 2000, § 12 Abs. 3 EEG 2004, § 21 Abs. 2 EEG 2009 and EEG 2012); a plant
+    ///   commissioned before 2000-04-01 counts as commissioned in 2000 and ends on 2020-12-31.
+    ///
+    /// Other tendered plants (biomass has 10, 12 or 20 years; offshore wind follows the WindSeeG),
+    /// tendered onshore wind under EEG 2027 (§ 36i rewritten) and hydropower before 2014-08-01
+    /// get [`Error::NoData`]. Under EEG 2027 the answer is held by § 104 Abs. 1.
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Solar};
@@ -106,13 +111,26 @@ impl Plant {
     #[doc(alias = "§ 25")]
     pub fn support_end(&self) -> Result<Cited<Date>, Error> {
         let no_data = Error::NoData { subject: Subject::SupportPeriod, date: self.commissioned };
-        let law = self.version()?.law().ok_or(no_data)?;
+        let Some(law) = self.version().law() else {
+            // Before 2014 every law ran 20 years past the commissioning year; hydropower had its
+            // own terms and is not built.
+            if self.technology == Technology::Hydro {
+                return Err(no_data);
+            }
+            let (year, cite) = early_support(self.commissioned);
+            return Ok(Cited::new(Date::ymd(year, 12, 31)?, Basis::from_slice(&[cite])));
+        };
         let basis = Basis::from_slice(&[support_period(law)]);
+        let held = |c: Cited<Date>| c.held_by(self.hold());
         let years = |from: Date| from.add_months(12 * SUPPORT_YEARS);
         match (self.tender, self.technology) {
-            (None, _) => Ok(Cited::new(Date::ymd(self.commissioned.year() + SUPPORT_YEARS, 12, 31)?, basis)),
+            (None, _) => {
+                Ok(held(Cited::new(Date::ymd(self.commissioned.year() + SUPPORT_YEARS, 12, 31)?, basis)))
+            }
+            // § 36i EEG 2027 is rewritten and not built.
+            (Some(_), Technology::WindOnshore) if law == Law::Eeg2027 => Err(no_data),
             (Some(_), _) if law == Law::Eeg2014 => Err(no_data),
-            (Some(_), Technology::Solar(_)) => Ok(Cited::new(years(self.commissioned)?, basis)),
+            (Some(_), Technology::Solar(_)) => Ok(held(Cited::new(years(self.commissioned)?, basis))),
             (Some(Tender { award, .. }), Technology::WindOnshore) => {
                 let award = award.ok_or(Error::MissingFact { fact: Fact::Award, basis: wind_start(law) })?;
                 let latest = award.date.add_months(WIND_START_MONTHS)?;
@@ -165,10 +183,18 @@ impl Plant {
             Regime::EveryQuarterHour => {
                 (Extension::Days(days(quarter_hours, 96)), Basis::from_slice(&[P23_51A_1]))
             }
+            Regime::Eeg2027 if matches!(self.technology, Technology::Solar(_)) => (
+                Extension::FullLoadQuarterHours(u32::try_from(quarter_hours.div_ceil(2)).unwrap_or(u32::MAX)),
+                Basis::from_slice(&[P27_51A_1, P27_51A_2]),
+            ),
+            Regime::Eeg2027 => (Extension::Days(days(quarter_hours, 96)), Basis::from_slice(&[P27_51A_1])),
+            Regime::TwoCents if self.version() == Version::Eeg2027 => {
+                (Extension::None, Basis::from_slice(&[P27_51B]))
+            }
             Regime::TwoCents => (Extension::None, Basis::from_slice(&[P23_51B])),
             Regime::SixHours => (Extension::None, Basis::from_slice(&[P21_100_2_NR13])),
             Regime::NotApplicable => (Extension::None, Basis::from_slice(&[P14_24_3_NR1])),
         };
-        Ok(Cited::new(ext, basis))
+        Ok(Cited::new(ext, basis).held_by(self.hold()))
     }
 }

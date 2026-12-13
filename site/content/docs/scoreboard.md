@@ -1,5 +1,5 @@
 +++
-title = "Scoreboard"
+title = "Negative-price data comparison"
 description = "How many quarter hours each version of § 51 EEG zeroes per month since January 2025, compared slot by slot with the German TSOs."
 weight = 48
 
@@ -12,28 +12,38 @@ The four transmission system operators (TSOs) publish, for each version of § 51
 quarter hours in which the value falls to zero ("Negativer Spotmarktpreis" on
 [netztransparenz.de](https://www.netztransparenz.de)). eeg computes the same from the day-ahead
 prices on [SMARD.de](https://www.smard.de). This page compares
-the two, quarter hour by quarter hour. It is generated, and a test fails if it is not what eeg computes.
+the two, quarter hour by quarter hour.
 
 ## How to read it
 
-- All numbers are **quarter hours**; an hour in an hourly table counts as four.
-- **Zeroed** is eeg's count. **Differing** is the number of quarter hours where eeg and the TSOs
-  disagree.
-- **Without price**: SMARD has no day-ahead prices for that day, so nothing is compared.
+- All counts are **quarter hours**. One hourly cell contributes four.
+- **Matched** and **Differing** count agreements and disagreements with the operator table.
+- **Without price** counts quarters absent from SMARD. **Unresolved** counts quarters with
+  a price but insufficient context to decide, for example a negative run at a gap.
+- These four counts add up to all published quarters in each row. Tables overlap.
+- **Zeroed** counts quarters where eeg determined that the rule reduces the value to zero.
 - The yearly version needs three hours in a row in 2025 and two in 2026, so each year has its
   own table. The quarter-hour tables start with the quarter-hourly auction on 2025-10-01.
 
 <!-- scoreboard:begin -->
 ## By version
 
-| Version | TSO table | From | To | Compared | Zeroed | Differing | Without price |
-|---|---|---|---|---:|---:|---:|---:|
-| Six hours | 6 Stunden | 2025-01-01 | 2026-11-30 | 67 008 | 2 632 | **0** | 96 |
-| Four hours | 4 Stunden | 2025-01-01 | 2026-11-30 | 67 008 | 3 768 | **0** | 96 |
-| Yearly, 2025: three hours | 3 Stunden | 2025-01-01 | 2025-12-31 | 35 040 | 2 228 | **0** | 0 |
-| Yearly, 2026: two hours | 2 Stunden | 2026-01-01 | 2026-11-30 | 31 968 | 1 876 | **0** | 96 |
-| Every quarter hour | 1 Viertelstunde | 2025-10-01 | 2026-11-30 | 40 804 | 2 059 | **0** | 96 |
-| Two cents, § 51b | 2ct Logik | 2025-10-01 | 2026-11-30 | 40 804 | 4 310 | **0** | 96 |
+| Version | TSO table | From | To | Matched | Zeroed | Differing | Without price | Unresolved |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| Six hours | 6 Stunden | 2025-01-01 | 2026-11-30 | 67 008 | 2 632 | **0** | 96 | 0 |
+| Four hours | 4 Stunden | 2025-01-01 | 2026-11-30 | 67 008 | 3 768 | **0** | 96 | 0 |
+| Yearly, 2025: three hours | 3 Stunden | 2025-01-01 | 2025-12-31 | 35 040 | 2 228 | **0** | 0 | 0 |
+| Yearly, 2026: two hours | 2 Stunden | 2026-01-01 | 2026-11-30 | 31 968 | 1 876 | **0** | 96 | 0 |
+| Every quarter hour | 1 Viertelstunde | 2025-10-01 | 2026-11-30 | 40 804 | 2 059 | **0** | 96 | 0 |
+| Two cents, § 51b | 2ct Logik | 2025-10-01 | 2026-11-30 | 40 804 | 4 310 | **0** | 96 | 0 |
+
+## Unverified periods
+
+- 2026-11-21 · Six hours · 96 missing prices
+- 2026-11-21 · Four hours · 96 missing prices
+- 2026-11-21 · Yearly, 2026: two hours · 96 missing prices
+- 2026-11-21 · Every quarter hour · 96 missing prices
+- 2026-11-21 · Two cents, § 51b · 96 missing prices
 
 ## Zeroed quarter hours by month
 
@@ -65,9 +75,6 @@ the two, quarter hour by quarter hour. It is generated, and a test fails if it i
 
 <!-- scoreboard:end -->
 
-## Check it yourself
-
-`just refresh` in a clone of the repository downloads both sources, checks them and rewrites this
-page.
+## Sources
 
 Prices: Bundesnetzagentur | SMARD.de, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

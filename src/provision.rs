@@ -9,6 +9,14 @@ use crate::Date;
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum Law {
+    /// EEG 2000, cited for the support period of plants commissioned before 2004-08-01.
+    Eeg2000,
+    /// EEG 2004, cited for the support period of plants commissioned 2004-08-01 – 2008.
+    Eeg2004,
+    /// EEG 2009, cited for the support period of plants commissioned 2009 – 2011.
+    Eeg2009,
+    /// EEG 2012, cited for the support period of plants commissioned 2012 – 2014-07-31.
+    Eeg2012,
     /// EEG 2014 (BGBl. 2014 I S. 1066).
     Eeg2014,
     /// EEG 2017.
@@ -17,15 +25,22 @@ pub enum Law {
     Eeg2021,
     /// EEG 2023 (the EEG 2014 statute as amended from 01.01.2023).
     Eeg2023,
+    /// EEG 2027 preview based on BT-Drs. 21/9691, pending review of the promulgated text.
+    Eeg2027,
 }
 
 impl fmt::Display for Law {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Law::Eeg2000 => "EEG 2000",
+            Law::Eeg2004 => "EEG 2004",
+            Law::Eeg2009 => "EEG 2009",
+            Law::Eeg2012 => "EEG 2012",
             Law::Eeg2014 => "EEG 2014",
             Law::Eeg2017 => "EEG 2017",
             Law::Eeg2021 => "EEG 2021",
             Law::Eeg2023 => "EEG 2023",
+            Law::Eeg2027 => "EEG 2027",
         })
     }
 }
@@ -150,7 +165,7 @@ impl fmt::Display for Basis {
 /// # use eeg::{Date, Kilowatt, Plant, Solar};
 /// # use rust_decimal_macros::dec;
 /// let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(9.8))?, Date::ymd(2026, 8, 15)?);
-/// let value = plant.applicable_value()?;
+/// let value = plant.applicable_value(Date::ymd(2026, 9, 1)?)?;
 /// assert_eq!(value.to_string(),
 ///     "8.10 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023");
 /// # Ok::<(), eeg::Error>(())
@@ -160,11 +175,26 @@ impl fmt::Display for Basis {
 pub struct Cited<T> {
     value: T,
     basis: Basis,
+    held: Option<Provision>,
 }
 
 impl<T> Cited<T> {
     pub(crate) fn new(value: T, basis: Basis) -> Cited<T> {
-        Cited { value, basis }
+        Cited { value, basis, held: None }
+    }
+
+    /// This answer, held back by `provision` (see [`Cited::held`]).
+    pub(crate) fn held_by(self, provision: Option<Provision>) -> Cited<T> {
+        Cited { held: provision, ..self }
+    }
+
+    /// The provision that holds the answer back, if one does: the answer is the law's, but may be
+    /// applied only once its condition is met. For plants under EEG 2027 this is § 104 Abs. 1 —
+    /// EU state-aid approval, announced in the Bundesanzeiger — until the crate records the
+    /// approval's date. A held amount is provisional.
+    #[doc(alias = "Beihilfevorbehalt")]
+    pub fn held(&self) -> Option<Provision> {
+        self.held
     }
 
     /// The answer.
@@ -186,6 +216,10 @@ impl<T> Cited<T> {
 impl<T: fmt::Display> fmt::Display for Cited<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.value.fmt(f)?;
-        write!(f, " — {}", self.basis)
+        write!(f, " — {}", self.basis)?;
+        match self.held {
+            Some(p) => write!(f, ", held by {p}"),
+            None => Ok(()),
+        }
     }
 }

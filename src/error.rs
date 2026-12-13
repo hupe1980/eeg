@@ -49,6 +49,11 @@ pub enum Error {
     InvalidSiteQuality,
     /// A capacity of zero or less.
     InvalidCapacity,
+    /// The release claimed under § 100 Abs. 3a EEG 2023 lies outside its size or date limits.
+    InvalidRelease {
+        /// Asserted effective date.
+        date: Date,
+    },
     /// An instant that is not a quarter-hour boundary in 1900 – 2200.
     InvalidTime {
         /// Seconds since the Unix epoch, as given.
@@ -79,7 +84,7 @@ pub enum Error {
         /// Index of the entry.
         index: usize,
     },
-    /// A sum or difference beyond the range of a decimal.
+    /// The required result cannot be represented by a decimal.
     Overflow,
 }
 
@@ -87,20 +92,35 @@ pub enum Error {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Subject {
-    /// The law that governs a plant: nothing is promulgated for commissioning from 2027-01-01.
-    Law,
     /// Statutory solar values for commissioning before 2014-08-01.
     SolarValue,
-    /// The Mieterstromzuschlag for commissioning before 2021-01-01.
+    /// The Mieterstromzuschlag for commissioning before 2021-01-01 or from 2027-01-01 (§ 48a
+    /// EEG 2027 is rewritten and not built).
     TenantSupplement,
     /// The feed-in tariff before EEG 2014, under EEG 2014 for anything but the statutory solar
     /// value, and the Ausfallvergütung before EEG 2017.
     Tariff,
-    /// The end of support of plants commissioned before 2014-08-01, and of tendered plants
-    /// other than solar and onshore wind from EEG 2017 on.
+    /// The end of support of plants commissioned before 2014-08-01, of tendered plants other
+    /// than solar and onshore wind from EEG 2017 on, and of tendered onshore wind under EEG 2027
+    /// (§ 36i rewritten).
     SupportPeriod,
-    /// The § 36h correction of onshore wind awards under a law before EEG 2017.
+    /// The § 36h correction of onshore wind awards under a law before EEG 2017 or under EEG 2027
+    /// (§ 36h rewritten).
     WindCorrection,
+    /// Statutory onshore wind outside the ordinary § 46 calculation in 2025 and 2026.
+    StatutoryWind,
+    /// § 51 for bids and statutory plants commissioned after 2029-12-31: it also zeroes quarter
+    /// hours by the intraday reference price, which an ordinance under § 88e EEG 2027 defines;
+    /// none is issued.
+    IntradayReferencePrice,
+    /// The pass-through (Weitergabe, § 23b) of post-support plants before 2023, and of those
+    /// without a feed-in tariff claim on 2020-12-31, which § 100 Abs. 7 EEG 2023 and § 100 Abs. 5
+    /// EEG 2027 do not move.
+    PassThrough,
+    /// No annual TSO deduction for this delivery year (§ 53).
+    AnnualDeduction,
+    /// A day or cohort outside the coverage of [`Plant::feed_in_cap`](crate::Plant::feed_in_cap).
+    FeedInCap,
 }
 
 /// A fact about a plant that a rule may need.
@@ -110,32 +130,51 @@ pub enum Fact {
     /// Whether and when a smart meter (intelligentes Messsystem) was installed:
     /// [`Plant::with_smart_meter`](crate::Plant::with_smart_meter), [`Exemptions`](crate::Exemptions).
     SmartMeter,
-    /// The anzulegender Wert, where the crate does not compute it (tendered plants, solar above
-    /// the size limit, every non-solar technology): [`Plant::with_value`](crate::Plant::with_value).
+    /// The anzulegender Wert, where the crate does not compute it: [`Plant::with_value`](crate::Plant::with_value).
     ApplicableValue,
-    /// The site quality (Gütefaktor) of a tendered onshore wind plant:
+    /// Eligibility and turbine type under § 46 EEG 2023:
+    /// [`Plant::with_statutory_wind`](crate::Plant::with_statutory_wind).
+    StatutoryWind,
+    /// The site quality (Gütefaktor) of an onshore wind plant:
     /// [`Plant::with_site_quality`](crate::Plant::with_site_quality).
     SiteQuality,
     /// The award (Zuschlag) of a tendered plant, its date and value:
     /// [`Tender::awarded`](crate::Tender::awarded).
     Award,
+    /// Whether and when the control path was first tested successfully:
+    /// [`Plant::with_control_test`](crate::Plant::with_control_test).
+    ControlTest,
+    /// The old solar restriction or its removal. See [`Plant::with_legacy_control`](crate::Plant::with_legacy_control).
+    LegacyControl,
+    /// Whether the electricity is direct-marketed:
+    /// [`Plant::with_direct_marketing`](crate::Plant::with_direct_marketing).
+    DirectMarketing,
+    /// Whether a plant commissioned before 2021 had a feed-in tariff claim on 2020-12-31:
+    /// [`Plant::with_tariff_on_2020_12_31`](crate::Plant::with_tariff_on_2020_12_31).
+    TariffAtEndOf2020,
 }
 
 impl fmt::Display for Subject {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Subject::Law => {
-                "the law for plants commissioned from 2027-01-01 (EEG 2023 support ends 2026-12-31; its successor is not promulgated)"
-            }
             Subject::SolarValue => "statutory solar values before 2014-08-01",
-            Subject::TenantSupplement => "tenant supplements (Mieterstromzuschlag) before 2021-01-01",
+            Subject::TenantSupplement => {
+                "tenant supplements (Mieterstromzuschlag) before 2021-01-01 or under EEG 2027"
+            }
             Subject::Tariff => {
                 "tariffs under EEG 2014 and earlier, except the feed-in tariff of the statutory solar value since 2014-08-01"
             }
             Subject::SupportPeriod => {
-                "the end of support before EEG 2014, or of tendered plants other than solar and onshore wind from EEG 2017"
+                "the end of support before EEG 2014, of tendered plants other than solar and onshore wind from EEG 2017, or of tendered onshore wind under EEG 2027"
             }
-            Subject::WindCorrection => "the correction factor of onshore wind awards before EEG 2017",
+            Subject::StatutoryWind => "§ 46 values are available for conventional onshore turbines above 50 kW commissioned in 2025 or 2026",
+            Subject::WindCorrection => "the correction factor of onshore wind awards before EEG 2017 or under EEG 2027",
+            Subject::IntradayReferencePrice => {
+                "§ 51 for bids and plants after 2029-12-31: the intraday reference price awaits its ordinance (§ 88e EEG 2027)"
+            }
+            Subject::AnnualDeduction => "the published annual deduction for post-support plants",
+            Subject::PassThrough => "the pass-through (Weitergabe) of a post-support plant before 2023 or without a tariff claim on 2020-12-31",
+            Subject::FeedInCap => "the § 9 feed-in duties for this date or cohort",
         })
     }
 }
@@ -145,8 +184,13 @@ impl fmt::Display for Fact {
         f.write_str(match self {
             Fact::SmartMeter => "whether and when a smart meter was installed",
             Fact::ApplicableValue => "the anzulegender Wert",
+            Fact::StatutoryWind => "eligibility for § 46 and whether the turbine is airborne",
             Fact::SiteQuality => "the site quality (Gütefaktor)",
             Fact::Award => "the award (Zuschlag): its date and value",
+            Fact::LegacyControl => "the solar site's 70 % limit, remote control or effective release date",
+            Fact::ControlTest => "whether and when the control path was first tested successfully",
+            Fact::DirectMarketing => "whether the electricity is direct-marketed",
+            Fact::TariffAtEndOf2020 => "whether the plant had a feed-in tariff claim on 2020-12-31",
         })
     }
 }
@@ -166,6 +210,10 @@ impl fmt::Display for Error {
             Error::InvalidDateText => f.write_str("not a date written YYYY-MM-DD"),
             Error::InvalidSiteQuality => f.write_str(
                 "site quality must be above 2 %: give percent of the reference yield, 75 not 0.75",
+            ),
+            Error::InvalidRelease { date } => write!(
+                f,
+                "invalid release on {date} under § 100 Abs. 3a EEG 2023 (at most 7 kW, 2023-01-01 through 2025-02-25)"
             ),
             Error::InvalidCapacity => f.write_str("capacity must be greater than zero"),
             Error::InvalidTime { seconds } => {

@@ -1,4 +1,6 @@
 /target/
+__pycache__/
+*.pyc
 
 # Internal design notes and feature specifications: local only, like every sibling.
 /concepts/

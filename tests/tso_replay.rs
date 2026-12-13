@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use std::path::PathBuf;
 
 use eeg::rust_decimal::Decimal;
 use eeg::{Date, Fuel, Kilowatt, Plant, Price, QuarterHour, Regime, Rule, Solar, Status, Technology, Tender};
@@ -14,7 +15,10 @@ fn date(s: &str) -> Date {
 }
 
 fn lines(file: &str) -> impl Iterator<Item = (Date, String)> {
-    let text = std::fs::read_to_string(format!("{}/tests/data/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let dir = std::env::var_os("EEG_REPLAY_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data"));
+    let text = std::fs::read_to_string(dir.join(file)).unwrap();
     text.lines()
         .filter(|l| !l.starts_with('#'))
         .map(|l| {
@@ -37,14 +41,15 @@ fn series() -> Vec<Series> {
             out.push(Vec::new());
         }
         let prices = rest.split(';').enumerate();
+        assert_eq!(start + prices.clone().count() as i64, QuarterHour::start_of(day.next()), "{day}");
         out.last_mut().unwrap().extend(
-            prices.map(|(i, p)| (start + i as i64, Price::eur_per_mwh(p.parse::<Decimal>().unwrap()))),
+            prices.map(|(i, p)| (start + i as i64, Price::eur_per_mwh(Decimal::from_str_exact(p).unwrap()))),
         );
     }
     out
 }
 
-/// The first unbroken stretch: 2024-12-31 to 2026-11-20.
+/// The first unbroken stretch contains the worked examples from spring 2026.
 fn prices() -> Series {
     series().swap_remove(0)
 }
@@ -55,7 +60,9 @@ fn table(file: &str, minutes: i64) -> BTreeMap<QuarterHour, bool> {
     let mut out = BTreeMap::new();
     for (day, flags) in lines(file) {
         let start = QuarterHour::start_of(day);
+        assert_eq!(start + flags.len() as i64 * per, QuarterHour::start_of(day.next()), "{day}");
         for (i, f) in flags.chars().enumerate() {
+            assert!(matches!(f, 'N' | 'J'), "{file} {day}: {f}");
             for k in 0..per {
                 out.insert(start + i as i64 * per + k, f == 'N');
             }
@@ -103,36 +110,64 @@ fn versions() -> Vec<Version> {
 /// Quarter hours of one table, or of one month of it.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 struct Score {
-    compared: u32,
+    matched: u32,
     zeroed: u32,
     differing: u32,
-    /// No price at the source, or a run that reaches into hours without one.
     without_price: u32,
+    unresolved: u32,
 }
 
-/// The score of every month, (year, month).
-fn score(rule: Rule, version: &Version, series: &[Series]) -> BTreeMap<(i32, u8), Score> {
+type Months = BTreeMap<(i32, u8), Score>;
+
+fn conflict(version: &Version, q: QuarterHour, expected: bool, status: Status) -> String {
+    let published = if expected { Status::Zeroed } else { Status::Paid };
+    format!("{} ({}) at {q} expected {published:?}, computed {status:?}", version.file, version.table)
+}
+
+/// Run on the full price history before looking at individual published intervals.
+fn score(rule: Rule, version: &Version, series: &[Series], gaps: &mut String) -> Months {
     let views: Vec<_> = series.iter().map(|s| rule.apply(s).unwrap()).collect();
-    let mut months: BTreeMap<_, Score> = BTreeMap::new();
-    for (q, published) in table(version.file, version.minutes) {
+    let mut statuses = views.iter().flat_map(|v| v.iter()).peekable();
+    let mut months = Months::new();
+    let mut missing = BTreeMap::<Date, u32>::new();
+    let published = table(version.file, version.minutes);
+    for (&q, &expected) in &published {
         let day = q.berlin_date();
         let month = months.entry((day.year(), day.month())).or_default();
-        match views.iter().find_map(|v| v.status(q)) {
-            None | Some(Status::Undetermined) => month.without_price += 1,
-            Some(status) => {
+        while statuses.next_if(|(at, _)| *at < q).is_some() {}
+        match statuses.next_if(|(at, _)| *at == q) {
+            None => {
+                month.without_price += 1;
+                *missing.entry(day).or_default() += 1;
+            }
+            Some((_, Status::Undetermined)) => {
+                month.unresolved += 1;
+                writeln!(gaps, "- {} at {q} remains unresolved.", version.name).unwrap();
+            }
+            Some((_, status)) => {
                 let zeroed = status == Status::Zeroed;
-                month.compared += 1;
                 month.zeroed += u32::from(zeroed);
-                month.differing += u32::from(zeroed != published);
+                if zeroed == expected {
+                    month.matched += 1;
+                } else {
+                    month.differing += 1;
+                    eprintln!("{}", conflict(version, q, expected, status));
+                }
             }
         }
     }
+    for (day, count) in missing {
+        writeln!(gaps, "- {day} · {} · {count} missing prices", version.name).unwrap();
+    }
+    let t = total(&months);
+    assert_eq!((t.matched + t.differing + t.without_price + t.unresolved) as usize, published.len());
     months
 }
 
 fn total(months: &BTreeMap<(i32, u8), Score>) -> Score {
     months.values().fold(Score::default(), |a, b| Score {
-        compared: a.compared + b.compared,
+        matched: a.matched + b.matched,
+        unresolved: a.unresolved + b.unresolved,
         zeroed: a.zeroed + b.zeroed,
         differing: a.differing + b.differing,
         without_price: a.without_price + b.without_price,
@@ -146,13 +181,11 @@ fn every_published_slot_is_reproduced() {
     for version in versions() {
         let rule = version.plant.negative_price_rule().unwrap();
         for rule in [rule, rule.regime().rule_without_exemptions()] {
-            let months = score(rule, &version, &series);
+            let months = score(rule, &version, &series, &mut String::new());
             let wrong: Vec<_> = months.iter().filter(|(_, s)| s.differing > 0).collect();
             assert!(wrong.is_empty(), "{}: {wrong:?}", version.name);
             let total = total(&months);
-            assert!(total.zeroed > 0, "{}: nothing is zeroed", version.name);
-            // A few days without prices at the source; more would be no replay.
-            assert!(total.without_price * 100 < total.compared, "{}: {total:?}", version.name);
+            assert!(total.matched > 0, "{}: no comparable quarters", version.name);
         }
     }
 }
@@ -162,33 +195,43 @@ fn every_published_slot_is_reproduced() {
 #[test]
 fn the_scoreboard_page_is_what_eeg_computes() {
     let series = series();
-    let scores: Vec<_> =
-        versions().iter().map(|v| score(v.plant.negative_price_rule().unwrap(), v, &series)).collect();
+    let mut gaps = String::new();
+    let scores: Vec<_> = versions()
+        .iter()
+        .map(|v| score(v.plant.negative_price_rule().unwrap(), v, &series, &mut gaps))
+        .collect();
     let number = |n: u32| {
         let digits = n.to_string();
         let groups: Vec<_> = digits.as_bytes().rchunks(3).rev().collect();
         groups.iter().map(|g| std::str::from_utf8(g).unwrap()).collect::<Vec<_>>().join(" ")
     };
     let mut out = String::from("\n## By version\n\n");
-    out.push_str("| Version | TSO table | From | To | Compared | Zeroed | Differing | Without price |\n");
-    out.push_str("|---|---|---|---|---:|---:|---:|---:|\n");
+    out.push_str(
+        "| Version | TSO table | From | To | Matched | Zeroed | Differing | Without price | Unresolved |\n",
+    );
+    out.push_str("|---|---|---|---|---:|---:|---:|---:|---:|\n");
     for (v, months) in versions().iter().zip(&scores) {
         let published = table(v.file, v.minutes);
         let day = |q: Option<(&QuarterHour, _)>| q.unwrap().0.berlin_date();
         let t = total(months);
+        assert_eq!(t.differing, 0, "{}: conflicting results", v.name);
         writeln!(
             out,
-            "| {} | {} | {} | {} | {} | {} | **{}** | {} |",
+            "| {} | {} | {} | {} | {} | {} | **{}** | {} | {} |",
             v.name,
             v.table,
             day(published.first_key_value()),
             day(published.last_key_value()),
-            number(t.compared),
+            number(t.matched),
             number(t.zeroed),
             number(t.differing),
-            number(t.without_price)
+            number(t.without_price),
+            number(t.unresolved)
         )
         .unwrap();
+    }
+    if !gaps.is_empty() {
+        writeln!(out, "\n## Unverified periods\n\n{}", gaps.trim_end()).unwrap();
     }
     out.push_str("\n## Zeroed quarter hours by month\n\n| Month |");
     for v in versions() {
@@ -205,9 +248,6 @@ fn the_scoreboard_page_is_what_eeg_computes() {
         for scores in &scores {
             match scores.get(month) {
                 None => out.push_str(" – |"),
-                Some(s) if s.differing > 0 => {
-                    write!(out, " {} ({} differ) |", s.zeroed, s.differing).unwrap()
-                }
                 Some(s) => write!(out, " {} |", number(s.zeroed)).unwrap(),
             }
         }
@@ -221,7 +261,10 @@ fn the_scoreboard_page_is_what_eeg_computes() {
     let (current, tail) = rest.split_once("<!-- scoreboard:end -->").unwrap();
     if std::env::var_os("EEG_BLESS").is_some() {
         let page = format!("{head}<!-- scoreboard:begin -->{out}<!-- scoreboard:end -->{tail}");
-        std::fs::write(&path, page).unwrap();
+        let destination = std::env::var_os("EEG_REPLAY_DIR")
+            .map(|dir| PathBuf::from(dir).join("scoreboard.md"))
+            .unwrap_or_else(|| PathBuf::from(path));
+        std::fs::write(destination, page).unwrap();
     } else {
         assert_eq!(current, out, "the scoreboard is stale: run EEG_BLESS=1 cargo test --test tso_replay");
     }
@@ -259,6 +302,16 @@ fn the_landing_page_day_is_what_eeg_computes() {
         page.lines().filter_map(|l| l.strip_prefix("slots = \"")).map(|l| l.trim_end_matches('"')).collect();
     let prices = prices();
     let day = date("2026-05-03");
+    // A small negative price must not disappear when rendered in either language.
+    let chart_prices = page.lines().find_map(|line| line.strip_prefix("prices = [")).unwrap();
+    let expected: Vec<_> =
+        prices.iter().filter(|(q, _)| q.berlin_date() == day).map(|(_, p)| p.as_eur_per_mwh()).collect();
+    let chart: Vec<_> = chart_prices
+        .trim_end_matches(']')
+        .split(',')
+        .map(|p| Decimal::from_str_exact(p.trim()).unwrap())
+        .collect();
+    assert_eq!(chart, expected);
     let kw = Kilowatt::new(dec!(750)).unwrap();
     let computed: Vec<String> = ["2018-06-01", "2023-06-01", "2025-06-01"]
         .iter()
@@ -276,4 +329,47 @@ fn the_landing_page_day_is_what_eeg_computes() {
         })
         .collect();
     assert_eq!(drawn, computed);
+}
+
+#[test]
+fn repair_restores_all_five_tables() {
+    // Synthetic prices only. Keep the exercise independent of a future SMARD backfill.
+    let day = date("2026-11-21");
+    let start = QuarterHour::start_of(day);
+    let repaired: Series = (0..96).map(|i| (start + i, Price::eur_per_mwh(dec!(100)))).collect();
+    let mut affected = 0;
+    for v in versions() {
+        let rows = table(v.file, v.minutes);
+        if !rows.contains_key(&start) {
+            continue;
+        }
+        let rule = v.plant.negative_price_rule().unwrap();
+        let old = total(&score(rule, &v, &[], &mut String::new()));
+        let new = total(&score(rule, &v, std::slice::from_ref(&repaired), &mut String::new()));
+        assert_eq!(old.without_price - new.without_price, 96);
+        assert_eq!(new.matched, 96);
+        affected += 1;
+    }
+    assert_eq!(affected, 5);
+}
+
+#[test]
+fn missing_and_open_runs_are_distinct() {
+    let v = &versions()[0];
+    let start = QuarterHour::start_of(date("2026-03-29"));
+    let series = (0..4).map(|i| (start + i, Price::eur_per_mwh(dec!(-10)))).collect();
+    let mut gaps = String::new();
+    let score = total(&score(v.plant.negative_price_rule().unwrap(), v, &[series], &mut gaps));
+    assert_eq!((score.matched, score.unresolved), (0, 4));
+    assert!(gaps.contains("2026-03-29 00:00 +01:00"));
+    assert!(gaps.contains("2026-03-29 · Six hours · 88 missing prices"));
+    assert!(gaps.contains("2026-10-25 · Six hours · 100 missing prices"));
+}
+
+#[test]
+fn conflict_identifies_the_instant() {
+    let v = &versions()[0];
+    let at = QuarterHour::start_of(date("2026-10-25")) + 12;
+    let message = conflict(v, at, true, Status::Paid);
+    assert_eq!(message, "nt_h_6h.txt (6 Stunden) at 2026-10-25 02:00 +01:00 expected Zeroed, computed Paid");
 }

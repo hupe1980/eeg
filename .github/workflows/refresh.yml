@@ -1,7 +1,7 @@
 # Once a month, after the TSOs have published the previous one: download their § 51 tables and the
 # prices, replay them, and propose the new fixtures and scoreboard.
 #
-# Never touches `main`. A mismatch or a malformed download fails the run. New months go to the
+# Never touches `main`. A mismatch or a malformed download fails the run. New months and corrections go to the
 # branch `scoreboard` with an issue that links it; a person opens the pull request, so CI runs on it.
 name: Refresh
 
@@ -28,26 +28,32 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -I tests/data/refresh.py
-      - name: replay and rewrite the scoreboard
-        run: cargo test --locked --all-features --test tso_replay
-        env:
-          EEG_BLESS: '1'
-      - name: propose new months
+      - name: propose new months and corrections
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if git diff --quiet -- 'tests/data/nt_*.txt'; then
-            echo "The TSOs have published nothing new."
+          observations=(tests/data/prices.csv 'tests/data/nt_*.txt' site/content/docs/scoreboard.md)
+          if git diff --quiet -- "${observations[@]}"; then
+            echo "No comparison changed."
             exit 0
           fi
-          git diff --stat
+          gh auth setup-git
+          ref=refs/heads/scoreboard
+          previous=$(git ls-remote origin "$ref" | cut -f1)
+          if [ -n "$previous" ]; then
+            git fetch --depth=1 origin "$ref"
+            if git diff --quiet FETCH_HEAD -- "${observations[@]}"; then
+              echo "The existing proposal already contains these observations."
+              exit 0
+            fi
+          fi
+          git diff -- site/content/docs/scoreboard.md
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -qm "Refresh the TSO tables, prices and scoreboard" -- tests/data site/content/docs/scoreboard.md
-          gh auth setup-git
-          git push --force origin HEAD:refs/heads/scoreboard
-          title="Scoreboard: new TSO tables"
-          if [ -z "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[].number')" ]; then
-            gh issue create --title "$title" --body "Every published quarter hour is reproduced. Review and open the pull request: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/scoreboard?expand=1"
+          git commit -qm "Refresh the TSO tables, prices and scoreboard" -- "${observations[@]}" tests/data/NOTICE
+          git push --force-with-lease="$ref:$previous" origin HEAD:"$ref"
+          title="Scoreboard: TSO tables and price corrections"
+          if [ -z "$(gh issue list --state open --search 'in:title "Scoreboard:"' --json number --jq '.[].number')" ]; then
+            gh issue create --title "$title" --body "Review the changed observations and coverage before opening a pull request. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/scoreboard?expand=1"
           fi

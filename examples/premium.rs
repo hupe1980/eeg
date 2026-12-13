@@ -13,7 +13,7 @@ fn main() -> Result<(), eeg::Error> {
 
     // Jahresmarktwert Solar 2025 as published by the TSOs: 4.508 ct/kWh.
     let jw = Price::ct_per_kwh(Decimal::new(4508, 3));
-    let premium = park.market_premium(jw)?;
+    let premium = park.market_premium(Date::ymd(2026, 3, 1)?, jw)?;
     println!("premium:      {premium}");
     assert_eq!(premium.into_value(), Price::ct_per_kwh(Decimal::new(2152, 3)));
     Ok(())

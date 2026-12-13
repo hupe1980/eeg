@@ -8,12 +8,13 @@
 <div class="wrap">
   <section class="hero hero-small">
     <p class="eyebrow">404</p>
-    <h1>No such paragraph</h1>
-    <p class="lede">The address may have changed. The documentation starts here:</p>
+    <h1>Page not found</h1>
+    <p class="lede">Choose a guide to continue.</p>
     <div class="cta">
       <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Getting started</a>
       <a class="btn" href="{{ get_url(path='@/docs/_index.md') }}">All docs</a>
       <a class="btn" href="{{ get_url(path='@/_index.md') }}">Home</a>
+      <a class="btn" lang="de" href="{{ get_url(path='@/docs/_index.md', lang='de') }}">Deutsche Dokumentation</a>
     </div>
   </section>
 </div>

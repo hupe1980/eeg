@@ -8,25 +8,26 @@
     {
       "@type": "WebSite",
       "name": {{ config.title | json_encode | safe }},
-      "url": {{ (config.base_url ~ "/") | json_encode | safe }},
-      "description": {{ config.description | json_encode | safe }},
-      "inLanguage": "en"
+      "url": {{ home | json_encode | safe }},
+      "description": {{ section.description | json_encode | safe }},
+      "inLanguage": "{{ lang }}"
     },
     {
       "@type": "SoftwareSourceCode",
       "name": {{ config.extra.crate_name | json_encode | safe }},
-      "description": {{ config.description | json_encode | safe }},
+      "description": {{ section.description | json_encode | safe }},
       "codeRepository": {{ config.extra.repository | json_encode | safe }},
       "programmingLanguage": "Rust",
       "runtimePlatform": "Rust {{ config.extra.msrv }} or newer",
       "softwareVersion": {{ config.extra.version | json_encode | safe }},
-      "dateModified": {{ config.extra.reviewed | json_encode | safe }},
       "license": ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"],
-      "url": {{ (config.base_url ~ "/") | json_encode | safe }},
-      "keywords": "EEG, Erneuerbare-Energien-Gesetz, § 51, negative Preise, anzulegender Wert, Marktprämie, Einspeisevergütung, Mieterstromzuschlag, Gütefaktor, Degression, Solarspitzengesetz, Rust, no_std"
+      "url": {{ home | json_encode | safe }},
+      "inLanguage": "{{ lang }}"
     },
     {
       "@type": "FAQPage",
+      "url": {{ home | json_encode | safe }},
+      "inLanguage": "{{ lang }}",
       "mainEntity": [
         {% for item in section.extra.faq %}{
           "@type": "Question",
@@ -44,100 +45,70 @@
 <div class="wrap">
   <section class="hero">
     <div class="hero-text">
-    <p class="eyebrow">Rust crate · German energy law · MIT or Apache-2.0</p>
-    <h1>What German law pays a renewable plant, <span class="accent">cited by paragraph</span></h1>
-    <p class="lede">The Erneuerbare-Energien-Gesetz as a Rust library: which quarter hours pay
-      nothing under § 51, what a kWh of solar or wind is worth, and until when it is paid.
-      Reproduces the figures the TSOs and the Bundesnetzagentur publish.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Get started</a>
-      <a class="btn" href="{{ get_url(path='@/docs/negative-prices.md') }}">The § 51 rules</a>
-      <a class="btn" href="{{ config.extra.repository }}">GitHub</a>
-    </div>
-    <pre class="install"><code>cargo add eeg</code></pre>
-    </div>
-    {%- set day = section.extra.day %}
-    <figure class="day" aria-labelledby="day-caption">
-      <figcaption id="day-caption"><strong>One day, three plants.</strong> {{ day.date }}: the same day-ahead prices, three versions of § 51.</figcaption>
-      <svg class="prices" viewBox="0 0 384 104" preserveAspectRatio="none" role="img" aria-label="Day-ahead prices on {{ day.date }}: above 100 €/MWh at night, negative from about 10:30 to 16:30, down to −15 €/MWh.">
-        {%- for p in day.prices %}{% if p >= 0 %}<rect x="{{ loop.index0 * 4 }}" y="{{ 92 - p * 0.58 }}" width="3" height="{{ p * 0.58 + 0.5 }}" class="pos"/>{% else %}<rect x="{{ loop.index0 * 4 }}" y="92" width="3" height="{{ 0 - p * 0.58 }}" class="neg"/>{% endif %}{% endfor %}
-        <line x1="0" x2="384" y1="92" y2="92"/>
-      </svg>
-      <div class="hours" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-      {%- for plant in day.plants %}
-      <div class="plant">
-        <p><strong>Commissioned {{ plant.year }}</strong> · {{ plant.rule }}</p>
-        <div class="slots" role="img" aria-label="Plant commissioned {{ plant.year }}: {{ plant.result }}">{% for c in plant.slots | split(pat="") %}{% if c == "Z" %}<i class="z"></i>{% elif c == "." %}<i></i>{% endif %}{% endfor %}</div>
-        <p class="result">{{ plant.result }}</p>
+      <p class="eyebrow"><span></span> Rust {{ config.extra.msrv }}+ · no_std · eeg {{ config.extra.version }}</p>
+      {% if de %}
+      <h1>EEG-Förderung<br><em>in Rust berechnen.</em></h1>
+      <p class="lede">Berechnen Sie Solartarife, Windwerte und Marktprämien. Prüfen Sie mit Fundstelle, in welchen Viertelstunden § 51 die Förderung auf null senkt.</p>
+      {% else %}
+      <h1>German EEG rules<br><em>in Rust.</em></h1>
+      <p class="lede">Calculate German solar tariffs, wind values and market premiums. Find the quarter hours when § 51 cuts support to zero and see which provision applies.</p>
+      {% endif %}
+      <div class="cta">
+        <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md', lang=lang) }}">{% if de %}Erste Schritte{% else %}Get started{% endif %} <span aria-hidden="true">→</span></a>
+        <a class="btn" href="{{ docs.permalink }}">{% if de %}Dokumentation{% else %}Explore docs{% endif %}</a>
       </div>
-      {%- endfor %}
-      <p class="legend"><i class="z"></i> zeroed &nbsp; <i></i> paid <span>Prices: Bundesnetzagentur | SMARD.de, CC BY 4.0. Computed by eeg.</span></p>
+      <pre class="install"><code>cargo add eeg@0.5</code></pre>
+      {% include "_notice.html" %}
+    </div>
+    {% set data = get_section(path="_index.md", lang="en", metadata_only=true) %}
+    {% set day = data.extra.day %}
+    <figure class="day">
+      <figcaption>
+        <span class="kicker">§ 51 &nbsp; / &nbsp; DE–LU &nbsp; / &nbsp; {% if de %}3. Mai 2026{% else %}3 May 2026{% endif %}</span>
+        <strong>{% if de %}Ein Tag, drei Anlagen{% else %}One day, three plants{% endif %}</strong>
+      </figcaption>
+      <div class="readout"><label for="hour">{% if de %}Börsenpreis{% else %}Day-ahead price{% endif %}</label><output for="hour">13:30 · −15{% if de %},{% else %}.{% endif %}15 €/MWh</output></div>
+      <div class="plot">
+        <svg class="prices" viewBox="0 0 480 126" preserveAspectRatio="none" role="img" aria-label="{% if de %}Negative Preise von 10:30 bis 16:30 Uhr{% else %}Negative prices from 10:30 until 16:30 Berlin time{% endif %}">
+          <path d="M0 39H480M0 71H480M0 104H480" stroke="currentColor" stroke-dasharray="3 4"/>
+          {% for p in day.prices %}{% if p >= 0 %}<rect data-price="{{ p }}" x="{{ loop.index0 * 5 }}" y="{{ 104 - p * 0.63 }}" width="3.6" rx="1" height="{{ p * 0.63 }}" class="pos"/>{% else %}<rect data-price="{{ p }}" x="{{ loop.index0 * 5 }}" y="104" width="3.6" rx="1" height="{{ 1 - p * 0.63 }}" class="neg"/>{% endif %}{% endfor %}
+        </svg>
+        <input hidden type="range" min="0" max="95" value="54" id="hour" aria-label="{% if de %}Viertelstunde auswählen{% else %}Select quarter hour{% endif %}">
+      </div>
+      <div class="hours" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      {% for plant in day.plants %}
+      <div class="plant">
+        <div><strong>{{ plant.year }}</strong>
+        {% if loop.first %}6 h{% elif loop.last %}15 min{% else %}2 h{% endif %}
+        <span>{% if loop.first %}{% if de %}Keine Kürzung{% else %}No reduction{% endif %}{% elif loop.last %}10:30–16:30{% else %}11:00–16:00{% endif %}</span></div>
+        <div class="slots" aria-hidden="true">{% for c in plant.slots | split(pat="") %}{% if c == "Z" %}<i class="z"></i>{% elif c == "." %}<i></i>{% endif %}{% endfor %}</div>
+      </div>
+      {% endfor %}
+      <p class="legend"><i></i>{% if de %}Unverändert{% else %}Unchanged{% endif %} <i class="z"></i>{% if de %}Auf null reduziert{% else %}Reduced to zero{% endif %}</p>
+      <small>{% if de %}Je 750 kW Solar, Inbetriebnahme am 1. Juni des jeweiligen Jahres. Berliner Zeit.{% else %}750 kW solar, commissioned 1 June of each year. Berlin time.{% endif %} <a href="https://www.smard.de/">Bundesnetzagentur | SMARD.de</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small>
     </figure>
   </section>
-
-  <ul class="stats" aria-label="At a glance">
-    {% for s in section.extra.stats %}<li><strong>{{ s.value }}</strong><span>{{ s.label }}</span></li>{% endfor %}
-  </ul>
-
-  <section aria-labelledby="how">
-    <h2 id="how">From a plant to an answer</h2>
-    <ol class="steps">
-      <li><strong><code>Plant</code></strong><span>technology, capacity, commissioning date; a tender's bid and award dates; the facts a rule asks for</span></li>
-      <li><strong><code>Version</code></strong><span>derived from the dates by the transition provisions, never passed in</span></li>
-      <li><strong><code>Rule</code></strong><span>the § 51 version for this plant, with its size, pilot and smart-meter exemptions</span></li>
-      <li><strong><code>Classification</code></strong><span>your price series, each quarter hour paid, zeroed or undetermined</span></li>
-      <li><strong><code>Cited</code></strong><span>the answer and its basis: <code>§ 51 Abs. 1 EEG 2023 (F. 24.02.2025)</code></span></li>
-    </ol>
-  </section>
-
-  <div class="split">
-    <section>
-      <h2 id="rule">Which quarter hours pay nothing</h2>
-      <p>Pass a plant and day-ahead prices; settle a month with context on both sides.</p>
-{{ load_data(path="includes/snippet-rule.md", format="plain") | markdown | safe }}
-    </section>
-    <section>
-      <h2 id="value">What a kWh is worth</h2>
-      <p>The anzulegender Wert, its deductions and the premium, each with its paragraphs.</p>
-{{ load_data(path="includes/snippet-value.md", format="plain") | markdown | safe }}
-    </section>
+  <div class="proof">
+    <a href="{{ get_url(path='@/docs/scoreboard.md', lang=lang) }}"><strong>§ 51</strong>{% if de %}Abgleich mit ÜNB-Daten{% else %}Compare with grid operators{% endif %} ↗</a>
+    <a href="{{ get_url(path='@/docs/solar-rates.md', lang=lang) }}"><strong>2014–2026</strong>{% if de %}Solartarife nach Monat{% else %}Solar rates by month{% endif %} ↗</a>
+    <a href="{{ get_url(path='@/docs/coverage.md', lang=lang) }}"><strong>{% if de %}Fundstellen{% else %}Legal basis{% endif %}</strong>{% if de %}Regeln und Grenzen{% else %}Coverage and limitations{% endif %} ↗</a>
   </div>
-
-  <section aria-labelledby="why">
-    <h2 id="why">Built for money that has to be right</h2>
-    <div class="grid features">
-      <div class="card"><h3>Every version</h3><p>A 2018 plant, a 2023 plant and a 2025 plant fall under different negative-price rules in the same hour. eeg applies each plant's own, by commissioning and bid date.</p></div>
-      <div class="card"><h3>Reproduced, not read</h3><p>Compared slot by slot with the TSOs' tables since January 2025: <a href="{{ get_url(path='@/docs/scoreboard.md') }}">zero differences</a>. The Bundesnetzagentur's <a href="{{ get_url(path='@/docs/solar-rates.md') }}">solar rates</a> since August 2014, to the cent.</p></div>
-      <div class="card"><h3>Exact</h3><p>Decimals with a unit, never floats; rounding only where the statute rounds. A float mean gets real hours wrong whose mean is exactly zero.</p></div>
-      <div class="card"><h3>No defaults</h3><p>A rule that needs a fact you did not state fails naming it. <code>plant.missing_facts()</code> lists them all up front, for a form.</p></div>
-      <div class="card"><h3>Never a guess</h3><p>A run of negative hours at the edge of your prices is <em>undetermined</em>, not paid. A plant without a promulgated law is refused by name.</p></div>
-      <div class="card"><h3>Anywhere</h3><p><code>no_std</code>, no allocation, no I/O, one dependency. From a settlement server to a home battery controller or the browser.</p></div>
+  <section class="work">
+    <p class="eyebrow">{% if de %}Beispiele{% else %}Worked examples{% endif %}</p>
+    <h2>{% if de %}Von der Anlage zum Ergebnis{% else %}From plant data to a cited result{% endif %}</h2>
+    <div class="split">
+      <div><h3><a href="{{ get_url(path='@/docs/values.md', lang=lang) }}">{% if de %}Was bringt eine Kilowattstunde?{% else %}What is a kWh worth?{% endif %}</a></h3>
+      <p>{% if de %}9,8 kW auf dem Dach, Teileinspeisung, Inbetriebnahme am 15. August 2026. Nach dem Abzug gemäß § 53 bleiben 7,70 ct/kWh.{% else %}A 9.8 kW rooftop system commissioned on 15 August 2026 earns 7.70 ct/kWh for surplus electricity after the § 53 deduction.{% endif %}</p>
+      {{ <snippet file="home-value.rs" /> }}</div>
+      <div><h3><a href="{{ get_url(path='@/docs/negative-prices.md', lang=lang) }}">{% if de %}Wann greift § 51?{% else %}When does § 51 apply?{% endif %}</a></h3>
+      <p>{% if de %}Übergeben Sie die Preise mit einem Tag Vor- und Nachlauf. So erfasst die Auswertung auch Folgen über die Monatsgrenze.{% else %}Supply quarter-hour prices with a day on either side of May. Runs can cross the month boundary.{% endif %}</p>
+      {{ <snippet file="home-rule.rs" /> }}</div>
     </div>
   </section>
+  <section class="faq">
+    <h2>{% if de %}Häufige Fragen{% else %}Common questions{% endif %}</h2>
+    {% for item in section.extra.faq %}<details><summary>{{ item.q }}</summary><p>{{ item.a }}</p></details>{% endfor %}
 
-  <section aria-labelledby="docs">
-    <h2 id="docs">Documentation</h2>
-    <div class="grid">
-      {% set docs = get_section(path="docs/_index.md") %}
-      {% for p in docs.pages %}
-      <a class="card card-link" href="{{ p.permalink }}"><h3>{{ p.title }}</h3><p>{{ p.description }}</p></a>
-      {% endfor %}
-    </div>
-  </section>
-
-  <section aria-labelledby="faq" class="faq">
-    <h2 id="faq">Questions</h2>
-    {% for item in section.extra.faq %}
-    <details><summary>{{ item.q }}</summary><p>{{ item.a }}</p></details>
-    {% endfor %}
-  </section>
-
-  <section class="closing">
-    <h2>Pay the plant what the law says</h2>
-    <div class="cta">
-      <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md') }}">Get started</a>
-      <a class="btn" href="{{ config.extra.docs_rs }}">API reference</a>
-    </div>
   </section>
 </div>
 {% endblock %}

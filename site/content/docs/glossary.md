@@ -1,6 +1,6 @@
 +++
 title = "Glossary"
-description = "German EEG terms in plain English: anzulegender Wert, Marktprämie, Gebotstermin, Gütefaktor, Mieterstromzuschlag and more."
+description = "German EEG terms in plain English: anzulegender Wert, Marktprämie, Refinanzierungsbeitrag, Marktwertdurchleitung, Gütefaktor, Mieterstromzuschlag and more."
 weight = 15
 
 [extra]
@@ -34,17 +34,17 @@ text = "The body that resolves disputes on applying the EEG and publishes recomm
 [[extra.terms]]
 term = "Degression (Absenkung)"
 en = "degression"
-text = "The later a solar plant is commissioned, the lower its statutory value: in monthly steps until January 2023, by 1 % on each 1 February and 1 August from 2024 (§ 49). The steps chain unrounded; the result is rounded once to two places."
+text = "A scheduled reduction in the starting value for newly commissioned plants. Under § 49 EEG 2023, solar values fall by 1% each February and August from February 2024. Round only the final value to two decimal places."
 
 [[extra.terms]]
 term = "Direktvermarktung"
 en = "direct marketing"
-text = "Selling the electricity on the market, usually through a direct marketer, and receiving the market premium on top. Required above 100 kW."
+text = "Selling the electricity on the market, usually through a direct marketer, and receiving the market premium on top. The statutory tariff threshold depends on the applicable edition."
 
 [[extra.terms]]
 term = "Einspeisevergütung"
 en = "feed-in tariff"
-text = "The fixed payment per kWh for plants up to 100 kW with a statutory value: the value less 0.4 ct/kWh for solar and wind, 0.2 ct/kWh for the others (§ 53 Abs. 1). eeg: `Plant::feed_in_tariff`."
+text = "The fixed payment per kWh for plants up to 100 kW with a statutory value: the value less 0.4 ct/kWh for solar and wind, 0.2 ct/kWh for the others (§ 53 Abs. 1). Under EEG 2027 only under 20 kW, and roofs deduct 1 ct/kWh in 2027 and 2028 (§ 53 Abs. 2). eeg: `Plant::feed_in_tariff`."
 
 [[extra.terms]]
 term = "Fassung"
@@ -82,9 +82,19 @@ en = "market premium"
 text = "What a plant in direct marketing receives on top of its market revenue: the value less the market value, never below zero (§ 23a, Anlage 1). eeg: `Plant::market_premium`."
 
 [[extra.terms]]
+term = "Marktwertdurchleitung"
+en = "pass-through"
+text = "From 2027 the grid operator takes the electricity of plants from 20 to under 50 kW for the annual market value, at most 10 ct/kWh, less a deduction the TSOs publish, halved with a smart meter (§ 21 Abs. 1 S. 1 Nr. 3, § 23b, § 53 Abs. 3 EEG 2027). eeg: `Plant::pass_through`."
+
+[[extra.terms]]
 term = "Mieterstromzuschlag"
 en = "tenant-electricity supplement"
 text = "A payment per kWh of solar electricity delivered to tenants in the building or its quarter without passing through a grid (§ 21 Abs. 3, § 48a). eeg: `Plant::tenant_supplement`."
+
+[[extra.terms]]
+term = "Mindesterlös"
+en = "minimum revenue"
+text = "What a plant keeps in a quarter hour whose spot price is low, before it pays the refinancing contribution: 0.5 ct/kWh for solar, 1.5 for offshore wind, 1 for the others (Anlage 1 Nr. 4.2 EEG 2027). eeg: `RefinancingContribution::at`."
 
 [[extra.terms]]
 term = "Monatsmarktwert (MW)"
@@ -95,6 +105,11 @@ text = "The month's market value of a technology. The premium of plants commissi
 term = "negativer Spotmarktpreis"
 en = "negative spot price"
 text = "A negative day-ahead price in the German bidding zone. § 51 sets the value to zero for such periods; which periods count depends on the plant's version. Since delivery 1 October 2025 the day-ahead market trades quarter hours. eeg: `Rule::apply`."
+
+[[extra.terms]]
+term = "Refinanzierungsbeitrag"
+en = "refinancing contribution"
+text = "From 2027 a plant of 200 kW or more with an award or in direct marketing pays back the annual market value above its value (§ 21d, Anlage 1 Nr. 4 EEG 2027): the other side of the two-sided contract for difference. Biomass is exempt, except sewage and landfill gas. eeg: `Plant::refinancing_contribution`."
 
 [[extra.terms]]
 term = "Südregion"
@@ -112,6 +127,11 @@ en = "transmission system operators (TSOs)"
 text = "50Hertz, Amprion, TenneT and TransnetBW. They settle the EEG account and publish market values and, per § 51 version, the periods of negative prices on netztransparenz.de."
 
 [[extra.terms]]
+term = "Verzicht auf die Marktprämie"
+en = "premium waiver"
+text = "An operator may give up the market premium for good, once, until the end of the ninth calendar year after commissioning; premium and refinancing contribution end on 1 January of the second year after the notice (§ 21e EEG 2027). eeg: `Plant::with_premium_waiver`."
+
+[[extra.terms]]
 term = "Volllastviertelstunde"
 en = "full-load quarter hour"
 text = "The unit in which the current § 51a extends the support period of solar plants: half the zeroed quarter hours, used up at a statutory quota per calendar month after the regular end. eeg: `Extension::FullLoadQuarterHours`."
@@ -119,8 +139,10 @@ text = "The unit in which the current § 51a extends the support period of solar
 [[extra.terms]]
 term = "Zuschlag"
 en = "award"
-text = "The award in a tender, with the awarded value. Its date decides between the monthly and the annual market value; the bid date alone decides the § 51 version. eeg: `Award`, `Tender::awarded`."
+text = "The award in a tender, with the awarded value. Its date decides between the monthly and the annual market value; the earlier of commissioning and the bid date determines the § 51 regime. eeg: `Award`, `Tender::awarded`."
 +++
+
+References to EEG 2027 describe the [legislative preview](@/docs/eeg-2027.md).
 
 The EEG is German law, and its terms do not translate one to one. eeg's documentation uses the
 German term where an English one would be vague, and the API reference carries these terms as

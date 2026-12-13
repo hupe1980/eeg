@@ -1,10 +1,10 @@
 +++
-title = "Negative prices: § 51"
-description = "Which negative-price rule of § 51 EEG applies to a plant, whether it is exempt, how hours are judged from quarter-hour prices, and how § 51a extends support."
+title = "Negative prices under § 51"
+description = "Find the negative-price rule for your plant, check exemptions and calculate the extension of support under § 51a."
 weight = 30
 
 [extra]
-search_title = "§ 51 EEG negative prices: 6, 4, 3, 2 hours or every quarter hour"
+search_title = "§ 51 EEG negative electricity prices and exemptions"
 
 [[extra.faq]]
 q = "Is my plant exempt from § 51 EEG?"
@@ -19,7 +19,12 @@ q = "What if the smart meter's installation year is not known?"
 a = "State that it was installed before a given year: from that year on the plant is under § 51. For earlier days eeg reports the exemption as unknown, and quarter hours the rule would zero as undetermined, rather than guess."
 +++
 
-## Which rule
+## Which rule applies?
+
+A plant commissioned in June 2023 normally needs two consecutive negative hours in 2026.
+A June 2025 plant can lose support for just one negative quarter hour. Check exemptions
+before applying either rule. These cohorts run through 2026. See the
+[separate 2027 preview](@/docs/eeg-2027.md).
 
 `plant.regime()` returns the version of § 51 a plant is under — its cohort — from commissioning,
 technology and, for a tendered plant, the bid round: `Tender::bid(gebotstermin)` is enough, the
@@ -48,23 +53,13 @@ Year takes the threshold of the year it starts in.
 in 2016, EEG 2017 to 2020, EEG 2021 after — or the exemption that applies that day, which
 `rule.exemption_on(day)?` returns on its own.
 
-## Is a plant exempt? From the facts alone
+## How do I check an exemption without commissioning dates?
 
 An invoice may state the regime, the technology, the grouped capacity and a pilot or
 demonstration designation, but no dates. `Regime::rule` takes exactly those facts — every field
 required — and answers as `negative_price_rule` would for the same plant:
 
-```rust
-let rule = Regime::YearlyHours.rule(Exemptions {
-    technology: Technology::Solar(Solar::Other),
-    capacity: Kilowatt::new(dec!(399))?,
-    grouped_capacity: Kilowatt::new(dec!(399))?,
-    smart_meter: None, // not asked under this regime
-    pilot_wind: false,
-    demonstration: false,
-})?;
-rule.exemption_on(Date::ymd(2026, 5, 1)?)?; // Some(§ 51 Abs. 2 EEG 2023 (F. 24.02.2025)); at 400 kW: None
-```
+{{ <snippet file="np-exemptions.rs" /> }}
 
 When only "the smart meter's installation year has passed by 2026" is known, state
 `SmartMeter::InstalledBefore(2026)`. From 2026 on the plant is under § 51; before 2026 the
@@ -75,11 +70,7 @@ exempt, never zeroed on a guess.
 To classify prices once for many groups of plants, `Regime::rule_without_exemptions()` gives the
 rule with no exemption at all:
 
-```rust
-let rule = Regime::YearlyHours.rule_without_exemptions();
-rule.granularity_on(Date::ymd(2026, 1, 1)?)?; // HourRuns { hours: 2 }
-let view = rule.apply(&prices)?;              // zeroed for every plant that is not exempt
-```
+{{ <snippet file="np-without.rs" /> }}
 
 ## Calendar hours from quarter hours
 
@@ -106,6 +97,9 @@ nothing.
 
 ## Paid, zeroed, undetermined
 
+`Status::Paid` means the price rule leaves the applicable value unchanged. Actual payment
+also depends on eligibility, the selected payment route and any approval hold.
+
 A run of negative hours that touches the start or the end of the series and has not reached its
 threshold may still grow: it is `Status::Undetermined`, never `Paid`. So is a quarter hour the
 rule would zero on a day whose exemption is unknown. Once a run has reached the
@@ -131,18 +125,14 @@ Settle a month by passing it with a day either side:
 
 | Plant | Paid until |
 |---|---|
-| statutory value | 31 December of the twentieth year after commissioning |
+| statutory value | 31 December of the twentieth year after commissioning; before 2000-04-01 the year 2000 counts (§ 9 Abs. 1 EEG 2000); not hydropower before 08/2014 |
 | tendered solar, tendered onshore wind | the same date 20 years after commissioning |
 | tendered onshore wind commissioned more than 30 months after the award | the same date 20 years after those 30 months (§ 36i) |
 
 `plant.extension(&[(year, zeroed_quarter_hours), …])` returns how much longer it is paid for the
 time § 51 zeroed, and `extension.end_after(regular_end)` the last day of all:
 
-```rust
-let regular = plant.support_end()?.into_value();      // 2045-12-31
-let zeroed = view.within_year(2026).zeroed_quarter_hours();
-let last = plant.extension(&[(2026, zeroed)])?.into_value().end_after(regular);
-```
+{{ <snippet file="np-support.rs" /> }}
 
 | Version | Who | Extension |
 |---|---|---|

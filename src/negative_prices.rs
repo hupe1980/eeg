@@ -12,7 +12,7 @@ use crate::plant::{Fuel, SmartMeter, Technology};
 use crate::provision::{Basis, Provision};
 use crate::time::{HOUR, QH};
 use crate::unit::Kilowatt;
-use crate::{Date, Error, Fact, Plant, Price, QuarterHour};
+use crate::{Date, Error, Fact, Plant, Price, QuarterHour, Subject, Version};
 
 /// The version of the negative-price rule that governs a plant.
 ///
@@ -35,9 +35,13 @@ pub enum Regime {
     YearlyHours,
     /// Commissioned from 25.02.2025 (§ 51 Abs. 1): every quarter hour with a negative price.
     EveryQuarterHour,
-    /// Tendered biogas, bid from 24.02.2025 (§ 51b): every quarter hour with a price of at most
-    /// 2 ct/kWh.
+    /// Tendered biogas, bid from 24.02.2025 (§ 51b, also in EEG 2027): every quarter hour with a
+    /// price of at most 2 ct/kWh.
     TwoCents,
+    /// Commissioned or bid 2027 – 2029 (§ 51 Abs. 1 Nr. 1 EEG 2027): every quarter hour with a
+    /// negative spot price. Plants under 100 kW are exempt only while the grid operator takes
+    /// their electricity or it goes to tenants, not in direct marketing (Abs. 2 Nr. 1).
+    Eeg2027,
 }
 
 impl fmt::Display for Regime {
@@ -49,6 +53,7 @@ impl fmt::Display for Regime {
             Regime::YearlyHours => "runs of negative hours, threshold by calendar year",
             Regime::EveryQuarterHour => "every negative quarter hour",
             Regime::TwoCents => "every quarter hour at or below 2 ct/kWh",
+            Regime::Eeg2027 => "every negative quarter hour (EEG 2027)",
         })
     }
 }
@@ -58,7 +63,7 @@ impl fmt::Display for Regime {
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub enum Granularity {
-    /// The plant is paid regardless of the price: no rule, or exempt that day.
+    /// The price rule has no effect on this day, either because it does not apply or because the plant is exempt.
     NotApplicable,
     /// Each quarter hour by its own price: [`Rule::zeroes`] answers without a series.
     PerQuarterHour,
@@ -74,7 +79,7 @@ pub enum Granularity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Status {
-    /// Paid as usual.
+    /// This price rule leaves the applicable value unchanged. Other payment conditions still apply.
     Paid,
     /// The anzulegender Wert is zero.
     Zeroed,
@@ -92,6 +97,8 @@ pub struct Rule {
     regime: Regime,
     /// `None`: no exemption is looked at.
     exemptions: Option<Exemptions>,
+    /// § 51b cited from EEG 2027: a plant of that version.
+    eeg2027: bool,
 }
 
 /// The facts the exemptions of § 51 read, for a caller that knows them without the plant's
@@ -105,6 +112,7 @@ pub struct Rule {
 ///     capacity: Kilowatt::new(kw).unwrap(),
 ///     grouped_capacity: Kilowatt::new(kw).unwrap(),
 ///     smart_meter: Some(SmartMeter::None),
+///     direct_marketing: Some(false),
 ///     pilot_wind: false,
 ///     demonstration: false,
 /// };
@@ -126,6 +134,10 @@ pub struct Exemptions {
     pub grouped_capacity: Kilowatt,
     /// The smart-meter state; `None` if not stated. Asked under the current rule for 2 – 100 kW.
     pub smart_meter: Option<SmartMeter>,
+    /// Whether the electricity is direct-marketed ([`Plant::with_direct_marketing`]); `None` if
+    /// not stated. Asked under [`Regime::Eeg2027`] for 2 – 100 kW: only a plant whose electricity
+    /// the grid operator takes, or that supplies tenants, is exempt (§ 51 Abs. 2 S. 1 Nr. 1).
+    pub direct_marketing: Option<bool>,
     /// A pilot wind turbine ([`Plant::with_pilot_wind`]).
     pub pilot_wind: bool,
     /// A demonstration project ([`Plant::with_demonstration`]).
@@ -171,25 +183,37 @@ impl Regime {
     /// # Ok::<(), eeg::Error>(())
     /// ```
     pub const fn rule_without_exemptions(self) -> Rule {
-        Rule { regime: self, exemptions: None }
+        Rule { regime: self, exemptions: None, eeg2027: false }
     }
 
     /// The rule of this regime with the exemptions the facts grant: for a caller that knows the
-    /// regime and the facts but not the plant's dates. Answers as [`Plant::negative_price_rule`]
-    /// for a plant with the same facts.
+    /// regime and the facts but not the plant's dates. Zeroes and exempts as
+    /// [`Plant::negative_price_rule`] does for a plant with the same facts. Without the plant it
+    /// cannot tell which law's § 51b a [`Regime::TwoCents`] plant is under, and cites EEG 2023;
+    /// for biogas bid from 2027 the plant's own rule cites § 51b EEG 2027.
     ///
     /// Fails with [`Error::MissingFact`] under the current rule for 2 – 100 kW (grouped) without
-    /// a smart-meter state.
+    /// a smart-meter state, and under [`Regime::Eeg2027`] without the sale form; a
+    /// direct-marketed plant needs no smart-meter state there.
     pub fn rule(self, facts: Exemptions) -> Result<Rule, Error> {
         let kw = facts.grouped_kw();
-        if self == Regime::EveryQuarterHour
-            && kw >= Decimal::TWO
-            && kw < Decimal::ONE_HUNDRED
-            && facts.smart_meter.is_none()
-        {
-            return Err(Error::MissingFact { fact: Fact::SmartMeter, basis: P23_51_2_NR1 });
+        let asked = kw >= Decimal::TWO && kw < Decimal::ONE_HUNDRED;
+        let missing = |fact, basis| Err(Error::MissingFact { fact, basis });
+        match self {
+            Regime::EveryQuarterHour if asked && facts.smart_meter.is_none() => {
+                return missing(Fact::SmartMeter, P23_51_2_NR1);
+            }
+            Regime::Eeg2027 if asked && facts.direct_marketing.is_none() => {
+                return missing(Fact::DirectMarketing, P27_51_2_NR1);
+            }
+            Regime::Eeg2027
+                if asked && facts.direct_marketing == Some(false) && facts.smart_meter.is_none() =>
+            {
+                return missing(Fact::SmartMeter, P27_51_2_NR1);
+            }
+            _ => {}
         }
-        Ok(Rule { regime: self, exemptions: Some(facts) })
+        Ok(Rule { regime: self, exemptions: Some(facts), eeg2027: self == Regime::Eeg2027 })
     }
 }
 
@@ -201,19 +225,27 @@ impl Plant {
     /// date and technology. Needs no exemption facts: for a cohort decision.
     ///
     /// Never fails for a plant too old for one: that is [`Regime::NotApplicable`]. Fails with
-    /// [`Error::AwaitsStateAid`] for a declared § 100 Abs. 47 opt-in, [`Error::NoData`] for
-    /// commissioning from 2027.
+    /// [`Error::AwaitsStateAid`] for a declared § 100 Abs. 47 opt-in, and with [`Error::NoData`]
+    /// for a bid or a statutory plant commissioned after 2029-12-31, which § 51 Abs. 1 Nr. 2
+    /// EEG 2027 also zeroes by an intraday reference price not yet defined.
     #[doc(alias = "Kohorte")]
     pub fn regime(&self) -> Result<Regime, Error> {
         if self.opt_in.is_some() {
             return Err(Error::AwaitsStateAid { basis: P23_100_47 });
         }
-        self.version()?;
         let key = self.key_date();
         let biogas_51b = matches!(self.technology, Technology::Biomass(Fuel::Biogas))
             && self.tender.is_some_and(|t| t.bid_date >= BIOGAS_51B_BIDS_FROM);
+        let intraday = match self.tender {
+            Some(t) => t.bid_date >= INTRADAY_FROM,
+            None => self.commissioned >= INTRADAY_FROM,
+        };
         Ok(if biogas_51b {
             Regime::TwoCents
+        } else if key >= EEG2027_FROM && intraday {
+            return Err(Error::NoData { subject: Subject::IntradayReferencePrice, date: key });
+        } else if key >= EEG2027_FROM {
+            Regime::Eeg2027
         } else if self.commissioned < NEGATIVE_PRICES_FROM {
             // § 24 Abs. 3 Nr. 1 EEG 2014 asks for commissioning only, not the bid date.
             Regime::NotApplicable
@@ -232,7 +264,9 @@ impl Plant {
     /// exemptions its facts grant.
     ///
     /// Fails as [`Plant::regime`] does, and with [`Error::MissingFact`] for a plant of 2 – 100 kW
-    /// under the current version without a smart-meter statement.
+    /// (grouped): under the current EEG 2023 rule without a smart-meter statement; under
+    /// [`Regime::Eeg2027`] without the sale form ([`Plant::with_direct_marketing`]), and, if not
+    /// direct-marketed, without a smart-meter statement.
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Regime, Solar};
@@ -244,14 +278,16 @@ impl Plant {
     #[doc(alias = "§ 51")]
     #[doc(alias = "negative Preise")]
     pub fn negative_price_rule(&self) -> Result<Rule, Error> {
-        self.regime()?.rule(Exemptions {
+        let rule = self.regime()?.rule(Exemptions {
             technology: self.technology,
             capacity: self.capacity,
             grouped_capacity: self.threshold.unwrap_or(self.capacity),
             smart_meter: self.smart_meter,
+            direct_marketing: self.direct_marketing,
             pilot_wind: self.pilot_wind,
             demonstration: self.demonstration,
-        })
+        })?;
+        Ok(Rule { eeg2027: self.version() == Version::Eeg2027, ..rule })
     }
 }
 
@@ -294,6 +330,34 @@ impl Rule {
             }
             Regime::FourHours => (below(grouped, 500, 500) || pilot).then_some(P21_51_2),
             Regime::YearlyHours => (below(grouped, 400, 400) || pilot).then_some(P23_51_2_F25),
+            Regime::Eeg2027 => {
+                if grouped < Decimal::TWO && FESTLEGUNG_2KW.is_none_or(|d| year <= d.year()) {
+                    Some(P27_51_2_NR2)
+                } else if grouped < Decimal::ONE_HUNDRED {
+                    match facts.direct_marketing {
+                        Some(true) => None,
+                        None => {
+                            return Err(Error::MissingFact {
+                                fact: Fact::DirectMarketing,
+                                basis: P27_51_2_NR1,
+                            });
+                        }
+                        Some(false) => match facts.smart_meter {
+                            Some(SmartMeter::Installed(d)) if year > d.year() => None,
+                            Some(SmartMeter::InstalledBefore(from)) if year >= from => None,
+                            Some(SmartMeter::InstalledBefore(_)) => {
+                                return Err(Error::MissingFact {
+                                    fact: Fact::SmartMeter,
+                                    basis: P27_51_2_NR1,
+                                });
+                            }
+                            _ => Some(P27_51_2_NR1),
+                        },
+                    }
+                } else {
+                    None
+                }
+            }
             Regime::EveryQuarterHour => {
                 if grouped < Decimal::TWO && FESTLEGUNG_2KW.is_none_or(|d| year <= d.year()) {
                     Some(P23_51_2_NR2)
@@ -331,6 +395,8 @@ impl Rule {
             Regime::FourHours => Basis::from_slice(&[P21_51_1, P23_100_1]),
             Regime::YearlyHours => Basis::from_slice(&[P23_51_1_F25, P23_100_46]),
             Regime::EveryQuarterHour => Basis::from_slice(&[P23_51_1]),
+            Regime::Eeg2027 => return Ok(Basis::from_slice(&[P27_51_1_NR1])),
+            Regime::TwoCents if self.eeg2027 => return Ok(Basis::from_slice(&[P27_51B])),
             Regime::TwoCents | Regime::NotApplicable => {
                 return Ok(Basis::from_slice(&[P23_51B, P23_100_37]));
             }
@@ -358,7 +424,7 @@ impl Rule {
             Regime::SixHours => Granularity::HourRuns { hours: 6 },
             Regime::FourHours => Granularity::HourRuns { hours: 4 },
             Regime::YearlyHours => Granularity::HourRuns { hours: yearly_threshold(day.year()) },
-            Regime::EveryQuarterHour | Regime::TwoCents => Granularity::PerQuarterHour,
+            Regime::EveryQuarterHour | Regime::TwoCents | Regime::Eeg2027 => Granularity::PerQuarterHour,
         }
     }
 

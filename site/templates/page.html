@@ -7,34 +7,31 @@
   "@graph": [
     {
       "@type": "TechArticle",
+      "mainEntityOfPage": {{ page.permalink | json_encode | safe }},
       "headline": {{ page.title | json_encode | safe }},
       "description": {{ page.description | default(value=config.description) | json_encode | safe }},
       "url": {{ page.permalink | json_encode | safe }},
-      "inLanguage": "en",
-      "dateModified": {{ config.extra.reviewed | json_encode | safe }},
-      "isPartOf": { "@type": "WebSite", "name": {{ config.title | json_encode | safe }}, "url": {{ (config.base_url ~ "/") | json_encode | safe }} },
+      "inLanguage": "{{ lang }}",
+      "isPartOf": { "@type": "WebSite", "name": {{ config.title | json_encode | safe }}, "url": {{ home | json_encode | safe }} },
       "about": { "@type": "SoftwareSourceCode", "name": {{ config.extra.crate_name | json_encode | safe }}, "codeRepository": {{ config.extra.repository | json_encode | safe }}, "programmingLanguage": "Rust" }
     },
     {
       "@type": "BreadcrumbList",
       "itemListElement": [
-        { "@type": "ListItem", "position": 1, "name": {{ config.title | json_encode | safe }}, "item": {{ (config.base_url ~ "/") | json_encode | safe }} },
-        { "@type": "ListItem", "position": 2, "name": "Documentation", "item": {{ get_url(path='@/docs/_index.md') | json_encode | safe }} },
+        { "@type": "ListItem", "position": 1, "name": {{ config.title | json_encode | safe }}, "item": {{ home | json_encode | safe }} },
+        { "@type": "ListItem", "position": 2, "name": {{ docs.title | json_encode | safe }}, "item": {{ docs.permalink | json_encode | safe }} },
         { "@type": "ListItem", "position": 3, "name": {{ page.title | json_encode | safe }}, "item": {{ page.permalink | json_encode | safe }} }
       ]
     }{% if page.extra.dataset %},
     {
       "@type": "Dataset",
-      "name": {{ page.extra.search_title | json_encode | safe }},
+      "name": {{ page.title | json_encode | safe }},
       "description": {{ page.description | json_encode | safe }},
       "url": {{ page.permalink | json_encode | safe }},
-      "inLanguage": "en",
+      "inLanguage": "{{ lang }}",
       "spatialCoverage": "Germany",
       {% if page.extra.covers %}"temporalCoverage": {{ page.extra.covers | json_encode | safe }},{% endif %}
-      "dateModified": {{ config.extra.reviewed | json_encode | safe }},
-      "isAccessibleForFree": true,
-      "license": "https://spdx.org/licenses/MIT.html",
-      "creator": { "@type": "Organization", "name": {{ config.title | json_encode | safe }}, "url": {{ (config.base_url ~ "/") | json_encode | safe }} }
+      "isAccessibleForFree": true
     }{% endif %}{% if page.extra.terms %},
     {
       "@type": "DefinedTermSet",
@@ -52,6 +49,7 @@
     }{% endif %}{% if page.extra.faq %},
     {
       "@type": "FAQPage",
+      "inLanguage": "{{ lang }}",
       "url": {{ page.permalink | json_encode | safe }},
       "mainEntity": [
         {% for item in page.extra.faq %}{
@@ -71,16 +69,16 @@
   <div class="docs">
     {% include "_toc.html" %}
     <article>
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="{{ get_url(path='@/docs/_index.md') }}">Docs</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ page.title }}</span>
+      <nav class="crumbs" aria-label="{% if de %}Pfad{% else %}Breadcrumb{% endif %}">
+        <a href="{{ docs.permalink }}">{{ docs.title }}</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ page.title }}</span>
       </nav>
       <header>
         <h1>{{ page.title }}</h1>
         {% if page.description %}<p class="lede">{{ page.description }}</p>{% endif %}
       </header>
       {% if page.toc | length > 2 %}
-      <details class="on-this-page" open>
-        <summary>On this page</summary>
+      <details class="on-this-page">
+        <summary>{% if de %}Auf dieser Seite{% else %}On this page{% endif %}</summary>
         <ol>{% for h in page.toc %}<li><a href="{{ h.permalink | safe }}">{{ h.title }}</a></li>{% endfor %}</ol>
       </details>
       {% endif %}
@@ -88,23 +86,23 @@
       {% if page.extra.terms %}
       <dl class="terms">
         {% for t in page.extra.terms %}
-        <dt id="{{ t.term | slugify }}"><dfn lang="de">{{ t.term }}</dfn> <span>{{ t.en }}</span></dt>
+        <dt id="{{ t.term | slugify }}"><dfn lang="de">{{ t.term }}</dfn> <span lang="en">{{ t.en }}</span></dt>
         <dd>{{ t.text | markdown(inline=true) | safe }}</dd>
         {% endfor %}
       </dl>
       {% endif %}
       {% if page.extra.faq %}
       <section aria-labelledby="questions" class="faq">
-        <h2 id="questions">Questions</h2>
+        <h2 id="questions">{% if de %}Häufige Fragen{% else %}Questions{% endif %}</h2>
         {% for item in page.extra.faq %}
         <details><summary>{{ item.q }}</summary><p>{{ item.a }}</p></details>
         {% endfor %}
       </section>
       {% endif %}
-      <p class="edit"><a href="{{ config.extra.repository }}/edit/main/site/content/{{ page.relative_path }}">Edit this page on GitHub</a></p>
-      <nav class="pager" aria-label="Previous and next page">
-        <span>{% if page.lower %}<a rel="prev" href="{{ page.lower.permalink }}"><small>Previous</small>{{ page.lower.title }}</a>{% endif %}</span>
-        <span>{% if page.higher %}<a rel="next" href="{{ page.higher.permalink }}"><small>Next</small>{{ page.higher.title }}</a>{% endif %}</span>
+      <p class="edit"><a href="{{ config.extra.repository }}/edit/main/site/content/{{ page.relative_path }}">{% if de %}Auf GitHub bearbeiten{% else %}Edit on GitHub{% endif %}</a></p>
+      <nav class="pager" aria-label="{% if de %}Seitennavigation{% else %}Previous and next page{% endif %}">
+        <span>{% if page.lower %}<a rel="prev" href="{{ page.lower.permalink }}"><small>{% if de %}Zurück{% else %}Previous{% endif %}</small>{{ page.lower.title }}</a>{% endif %}</span>
+        <span>{% if page.higher %}<a rel="next" href="{{ page.higher.permalink }}"><small>{% if de %}Weiter{% else %}Next{% endif %}</small>{{ page.higher.title }}</a>{% endif %}</span>
       </nav>
     </article>
   </div>

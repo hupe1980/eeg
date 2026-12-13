@@ -1,11 +1,8 @@
-{#- The documentation index, on every documentation page. Ordered by the `weight` each
-    page carries, so the reading order is a decision rather than an accident. -#}
-{% set docs = get_section(path="docs/_index.md") %}
-<nav class="toc" aria-label="Documentation">
-  <h2>Documentation</h2>
+<nav class="toc" aria-label="{{ docs.title }}">
+  <details open><summary>{{ docs.title }}</summary>
   <ol>
     <li>
-      <a href="{{ docs.permalink }}"{% if current_path == docs.path %} aria-current="page"{% endif %}>Overview</a>
+      <a href="{{ docs.permalink }}"{% if current_path == docs.path %} aria-current="page"{% endif %}>{% if de %}Übersicht{% else %}Overview{% endif %}</a>
     </li>
     {% for p in docs.pages %}
     <li>
@@ -13,4 +10,4 @@
     </li>
     {% endfor %}
   </ol>
-</nav>
+</details></nav>

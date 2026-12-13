@@ -15,11 +15,11 @@ fn values_cite_their_paragraphs() {
         d(2026, 8, 15),
     );
     assert_eq!(
-        rooftop.applicable_value().unwrap().to_string(),
+        rooftop.applicable_value(billed()).unwrap().to_string(),
         "8.10 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023"
     );
     assert_eq!(
-        rooftop.feed_in_tariff().unwrap().to_string(),
+        rooftop.feed_in_tariff(billed()).unwrap().to_string(),
         "7.70 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023 · § 21 Abs. 1 Nr. 1 EEG 2023 · § 53 Abs. 1 EEG 2023"
     );
     let full = Plant::solar(
@@ -28,11 +28,11 @@ fn values_cite_their_paragraphs() {
         d(2023, 3, 1),
     );
     assert_eq!(
-        full.applicable_value().unwrap().to_string(),
+        full.applicable_value(billed()).unwrap().to_string(),
         "11.51 ct/kWh — § 48 Abs. 2 EEG 2023 · § 48 Abs. 2a EEG 2023 · § 23c EEG 2023"
     );
     assert_eq!(
-        rooftop.market_premium(Price::ct_per_kwh(dec!(4.508))).unwrap().to_string(),
+        rooftop.market_premium(billed(), Price::ct_per_kwh(dec!(4.508))).unwrap().to_string(),
         "3.592 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023 · § 23a EEG 2023 · Anlage 1 Nr. 2 EEG 2023"
     );
     assert_eq!(
@@ -86,8 +86,8 @@ fn every_error_names_what_to_fix() {
     let p = eeg::Provision { law: eeg::Law::Eeg2023, fassung: None, para: "§ 51 Abs. 2 Nr. 1" };
     let cases: [(Error, &str); 16] = [
         (
-            Error::NoData { subject: Subject::Law, date: d(2027, 1, 2) },
-            "no data for 2027-01-02: the law for plants commissioned from 2027-01-01 (EEG 2023 support ends 2026-12-31; its successor is not promulgated)",
+            Error::NoData { subject: Subject::IntradayReferencePrice, date: d(2030, 1, 1) },
+            "no data for 2030-01-01: § 51 for bids and plants after 2029-12-31: the intraday reference price awaits its ordinance (§ 88e EEG 2027)",
         ),
         (
             Error::NoData { subject: Subject::SolarValue, date: d(2014, 7, 31) },
@@ -95,7 +95,7 @@ fn every_error_names_what_to_fix() {
         ),
         (
             Error::NoData { subject: Subject::TenantSupplement, date: d(2020, 12, 31) },
-            "no data for 2020-12-31: tenant supplements (Mieterstromzuschlag) before 2021-01-01",
+            "no data for 2020-12-31: tenant supplements (Mieterstromzuschlag) before 2021-01-01 or under EEG 2027",
         ),
         (
             Error::NoData { subject: Subject::Tariff, date: d(2015, 6, 1) },
@@ -140,11 +140,24 @@ fn every_error_names_what_to_fix() {
         "hourly price at index 0 does not start on a full hour"
     );
     assert_eq!(Error::Overflow.to_string(), "decimal overflow");
+    assert_eq!(
+        Fact::LegacyControl.to_string(),
+        "the solar site's 70 % limit, remote control or effective release date"
+    );
+    assert_eq!(
+        Error::InvalidRelease { date: d(2025, 2, 26) }.to_string(),
+        "invalid release on 2025-02-26 under § 100 Abs. 3a EEG 2023 (at most 7 kW, 2023-01-01 through 2025-02-25)"
+    );
     assert_eq!(Error::InvalidDateText.to_string(), "not a date written YYYY-MM-DD");
     assert_eq!(
         Error::InvalidSiteQuality.to_string(),
         "site quality must be above 2 %: give percent of the reference yield, 75 not 0.75"
     );
+    assert_eq!(
+        Subject::StatutoryWind.to_string(),
+        "§ 46 values are available for conventional onshore turbines above 50 kW commissioned in 2025 or 2026"
+    );
+    assert_eq!(Fact::StatutoryWind.to_string(), "eligibility for § 46 and whether the turbine is airborne");
     let wind = eeg::Provision { law: eeg::Law::Eeg2021, fassung: None, para: "§ 36h Abs. 1" };
     assert_eq!(
         Error::MissingFact { fact: Fact::SiteQuality, basis: wind }.to_string(),
@@ -152,12 +165,47 @@ fn every_error_names_what_to_fix() {
     );
     assert_eq!(
         Error::NoData { subject: Subject::SupportPeriod, date: d(2012, 6, 1) }.to_string(),
-        "no data for 2012-06-01: the end of support before EEG 2014, or of tendered plants other than solar and onshore wind from EEG 2017"
+        "no data for 2012-06-01: the end of support before EEG 2014, of tendered plants other than solar and onshore wind from EEG 2017, or of tendered onshore wind under EEG 2027"
     );
     assert_eq!(
         Error::NoData { subject: Subject::WindCorrection, date: d(2016, 6, 1) }.to_string(),
-        "no data for 2016-06-01: the correction factor of onshore wind awards before EEG 2017"
+        "no data for 2016-06-01: the correction factor of onshore wind awards before EEG 2017 or under EEG 2027"
     );
+    assert_eq!(
+        Error::NoData { subject: Subject::FeedInCap, date: d(2024, 6, 1) }.to_string(),
+        "no data for 2024-06-01: the § 9 feed-in duties for this date or cohort"
+    );
+    let cap = eeg::Provision { law: eeg::Law::Eeg2027, fassung: None, para: "§ 9 Abs. 2 S. 1" };
+    assert_eq!(
+        Error::MissingFact { fact: Fact::ControlTest, basis: cap }.to_string(),
+        "§ 9 Abs. 2 S. 1 EEG 2027 needs a fact not stated: whether and when the control path was first tested successfully"
+    );
+    assert_eq!(
+        Error::MissingFact { fact: Fact::DirectMarketing, basis: cap }.to_string(),
+        "§ 9 Abs. 2 S. 1 EEG 2027 needs a fact not stated: whether the electricity is direct-marketed"
+    );
+    let ü20 = eeg::Provision { law: eeg::Law::Eeg2027, fassung: None, para: "§ 100 Abs. 5" };
+    assert_eq!(
+        Error::MissingFact { fact: Fact::TariffAtEndOf2020, basis: ü20 }.to_string(),
+        "§ 100 Abs. 5 EEG 2027 needs a fact not stated: whether the plant had a feed-in tariff claim on 2020-12-31"
+    );
+    let laws = [eeg::Law::Eeg2000, eeg::Law::Eeg2004, eeg::Law::Eeg2009, eeg::Law::Eeg2012];
+    assert_eq!(laws.map(|l| l.to_string()), ["EEG 2000", "EEG 2004", "EEG 2009", "EEG 2012"]);
+}
+
+#[test]
+fn caps_cite_the_paragraph() {
+    let roof = Plant::solar(
+        Solar::Building { full_feed_in: false },
+        Kilowatt::new(dec!(30)).unwrap(),
+        d(2027, 3, 1),
+    );
+    assert_eq!(
+        roof.feed_in_cap(d(2027, 6, 1)).unwrap().to_string(),
+        "50 % of installed capacity and remote control by the grid operator — § 9 Abs. 2b EEG 2027 · § 9 Abs. 2 S. 1 Nr. 2 lit. a EEG 2027 · § 9 Abs. 1 S. 1 Nr. 2 EEG 2027"
+    );
+    assert_eq!(eeg::Law::Eeg2027.to_string(), "EEG 2027");
+    assert_eq!(eeg::Version::Eeg2027.to_string(), "EEG 2027");
 }
 
 #[test]
@@ -165,7 +213,7 @@ fn tendered_values_cite_the_tender() {
     let tender = Tender::awarded(d(2024, 6, 1), d(2024, 8, 1), Price::ct_per_kwh(dec!(4.9)));
     let plant =
         Plant::solar(Solar::Other, Kilowatt::new(dec!(5000)).unwrap(), d(2025, 6, 1)).with_tender(tender);
-    assert_eq!(plant.applicable_value().unwrap().to_string(), "4.9 ct/kWh — § 22 EEG 2023");
+    assert_eq!(plant.applicable_value(billed()).unwrap().to_string(), "4.9 ct/kWh — § 22 EEG 2023");
 }
 
 #[test]
@@ -196,10 +244,20 @@ fn serde_shapes() {
         Kilowatt::new(dec!(9.8)).unwrap(),
         d(2026, 8, 15),
     );
-    let json = serde_json::to_string(&rooftop.applicable_value().unwrap()).unwrap();
+    let json = serde_json::to_string(&rooftop.applicable_value(billed()).unwrap()).unwrap();
     assert_eq!(
         json,
         r#"{"value":{"ct_per_kwh":"8.10"},"basis":["§ 48 Abs. 2 EEG 2023 (F. 15.05.2024)","§ 101 Abs. 1 EEG 2023","§ 49 Abs. 1 EEG 2023"]}"#
+    );
+    let roof_2027 = Plant::solar(
+        Solar::Building { full_feed_in: false },
+        Kilowatt::new(dec!(9.8)).unwrap(),
+        d(2027, 3, 1),
+    );
+    let json = serde_json::to_string(&roof_2027.applicable_value(d(2027, 6, 1)).unwrap()).unwrap();
+    assert_eq!(
+        json,
+        r#"{"value":{"ct_per_kwh":"8.00"},"basis":["§ 48 Abs. 2 S. 1 Nr. 1 lit. a EEG 2027"],"held":"§ 104 Abs. 1 EEG 2027"}"#
     );
     let p: Price = serde_json::from_str(r#"{"eur_per_mwh":"-5"}"#).unwrap();
     assert_eq!(p, Price::ct_per_kwh(dec!(-0.5)));
@@ -225,7 +283,7 @@ fn every_answer_serialises() {
     let rule = plant.negative_price_rule().unwrap();
     let day = d(2026, 5, 1);
     let json = |v: serde_json::Result<String>| v.unwrap();
-    assert_eq!(json(serde_json::to_string(&plant.version().unwrap())), r#""Eeg2023""#);
+    assert_eq!(json(serde_json::to_string(&plant.version())), r#""Eeg2023""#);
     assert_eq!(json(serde_json::to_string(&rule.regime())), r#""YearlyHours""#);
     assert_eq!(
         json(serde_json::to_string(&rule.granularity_on(day).unwrap())),
@@ -243,4 +301,9 @@ fn every_answer_serialises() {
         json(serde_json::to_string(&run)),
         r#"{"start":1777586400,"end":1777593600,"status":"Zeroed"}"#
     );
+}
+
+/// The day billed: no value before 2027 changes with it.
+fn billed() -> Date {
+    Date::ymd(2026, 12, 31).unwrap()
 }

@@ -1,0 +1,54 @@
+{#- A compile-checked example from site/snippets (a doctest in src/lib.rs), shown without the
+    lines rustdoc hides ("# "). -#}
+{% component snippet(file) %}
+{%- set source = load_data(path="snippets/" ~ file, format="plain") -%}
+{%- set shown = "" -%}
+{%- for line in source | trim_end | split(pat="
+") -%}
+{%- if line != "#" and line is not starting_with(pat="# ") -%}
+{%- set_global shown = shown ~ line ~ "
+" -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set block = "```rust
+" ~ shown ~ "```" -%}
+{{ block | markdown | safe }}
+{% endcomponent snippet %}
+
+{# Reuse the exact rows checked against the publications by the Rust tests. #}
+{% component tables(source, marker) %}
+{% set raw = load_data(path="content/docs/" ~ source ~ ".md", format="plain") %}
+{% set part = raw | split(pat="<!-- " ~ marker ~ ":begin -->") | last | split(pat="<!-- " ~ marker ~ ":end -->") | first %}
+{{ part
+  | replace(from="Site quality", to="Standortgüte")
+  | replace(from="elsewhere", to="außerhalb der Südregion")
+  | replace(from="Year | Full deduction | From the day of smart-meter installation", to="Lieferjahr | Voller Abzug | Ab Einbau des intelligenten Messsystems")
+  | replace(from="Commissioned in", to="Inbetriebnahme")
+  | replace(from="Commissioned", to="Inbetriebnahme")
+  | replace(from="Building", to="Gebäude")
+  | replace(from="building", to="Gebäude")
+  | replace(from="Full feed-in", to="Volleinspeisung")
+  | replace(from="from 30 July 2022", to="ab 30. Juli 2022")
+  | replace(from="up to", to="bis")
+  | replace(from="Other", to="Sonstige")
+  | replace(from="Value", to="Wert")
+  | replace(from="Tariff", to="Vergütung")
+  | replace(from="feed-in tariff, ", to="")
+  | replace(from="By version", to="Nach Fassung")
+  | replace(from="TSO table", to="ÜNB-Tabelle")
+  | replace(from="From | To | Matched | Zeroed | Differing | Without price | Unresolved", to="Von | Bis | Übereinstimmung | Auf null | Abweichung | Ohne Preis | Offen")
+  | replace(from="Six hours", to="Sechs Stunden")
+  | replace(from="Four hours", to="Vier Stunden")
+  | replace(from="Yearly, 2025: three hours", to="2025 · drei Stunden")
+  | replace(from="Yearly, 2026: two hours", to="2026 · zwei Stunden")
+  | replace(from="Yearly, from 2027: one hour", to="Ab 2027 · eine Stunde")
+  | replace(from="Every quarter hour", to="Jede Viertelstunde")
+  | replace(from="Two cents", to="Zwei Cent")
+  | replace(from="Unverified periods", to="Ungeprüfte Zeiträume")
+  | replace(from="missing prices", to="fehlende Preise")
+  | replace(from=" remains unresolved.", to=" bleibt offen.")
+  | replace(from=" at ", to=" um ")
+  | replace(from="Zeroed quarter hours by month", to="Viertelstunden mit Kürzung nach Monat")
+  | replace(from="Month", to="Monat")
+  | markdown | safe }}
+{% endcomponent tables %}

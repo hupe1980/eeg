@@ -4,101 +4,80 @@
 [![docs.rs](https://img.shields.io/docsrs/eeg)](https://docs.rs/eeg)
 [![CI](https://github.com/hupe1980/eeg/actions/workflows/ci.yml/badge.svg)](https://github.com/hupe1980/eeg/actions/workflows/ci.yml)
 
-What German law pays a renewable plant, in Rust — cited by paragraph.
+Calculate German feed-in tariffs, market premiums, negative-price periods and export limits
+under the Renewable Energy Sources Act (EEG). Each payment result cites its legal basis.
 
-`eeg` encodes the Erneuerbare-Energien-Gesetz (EEG):
+[English guide](https://hupe1980.github.io/eeg/docs/) ·
+[Deutsche Dokumentation](https://hupe1980.github.io/eeg/de/docs/) ·
+[Coverage](https://hupe1980.github.io/eeg/docs/coverage/)
 
-- **Negative prices.** § 51 in every version still in force — none before 2016, six hours,
-  four hours, the 2023 rule whose threshold moves with the calendar year, every quarter hour
-  from 25.02.2025 — plus § 51b for tendered biogas. The version from commissioning and bid
-  round; the exemptions from a plant or from the facts an invoice states. Per quarter hour:
-  paid, zeroed, or undetermined.
-- **Values.** The solar anzulegender Wert for every commissioning date since August 2014, with
-  degression, size bands and grouping of neighbouring plants; onshore wind awards corrected by the site
-  (§ 36h); the feed-in tariff, the Ausfallvergütung and the Mieterstromzuschlag.
-- **Market premium.** Which market value applies, and the premium on it.
-- **End of support.** The last day a plant is paid (§ 25, § 36i), and its extension for zeroed
-  time (§ 51a).
-
-Every answer carries the provisions it rests on. Every rule reproduces published figures: the
-transmission system operators' per-slot negative-price tables since January 2025 (the
-[scoreboard](https://hupe1980.github.io/eeg/docs/scoreboard/): zero quarter hours differ) and
-the Bundesnetzagentur's solar values, feed-in tariffs and Mieterstromzuschläge since August 2014.
-
-> Not legal advice — the statute, the Bundesnetzagentur and the
-> Clearingstelle EEG|KWKG decide.
-
-## Status
-
-The API can change before 1.0. [Coverage and
-verification](https://hupe1980.github.io/eeg/docs/coverage/) lists what is computed, what each
-rule is checked against, what is left to the caller and what is refused.
+> **EEG 2027 is for modelling only.** The calculations use
+> [BT-Drs. 21/9691](https://dserver.bundestag.de/btd/21/096/2109691.pdf).
+> Verify the promulgated text and any required EU approval before settlement.
 
 ## Quick start
 
+Add eeg and the decimal literal macro to your Rust project.
+
 ```sh
-cargo add eeg rust_decimal_macros
+cargo add eeg@0.5 rust_decimal_macros
 ```
 
 ```rust
-use eeg::{Date, Kilowatt, Plant, Price, QuarterHour, Solar, Status};
+use eeg::{Date, Kilowatt, Plant, Price, Solar};
 use rust_decimal_macros::dec;
 
 fn main() -> Result<(), eeg::Error> {
-    // A 9.8 kWp rooftop, partial feed-in, commissioned 15.08.2026.
-    let rooftop = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(9.8))?, Date::ymd(2026, 8, 15)?);
-    println!("{}", rooftop.applicable_value()?);
-    // 8.10 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023
-    println!("{}", rooftop.feed_in_tariff()?.value()); // 7.70 ct/kWh
-
-    // A 750 kWp plant of 2023 is under § 51 as of 24.02.2025: two negative hours in 2026.
-    let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(750))?, Date::ymd(2023, 6, 1)?);
-    let rule = plant.negative_price_rule()?;
-    let noon = QuarterHour::start_of(Date::ymd(2026, 5, 10)?) + 48;
-    let eur = [5, 3, 1, 0, -2, -4, -1, 1, -3, -5, -6, -2, 2, 4, 6, 8];
-    let prices: Vec<_> = (0..16).map(|i| (noon + i, Price::eur_per_mwh(eur[i as usize].into()))).collect();
-    let view = rule.apply(&prices)?;
-    assert_eq!(view.status(noon + 7), Some(Status::Zeroed)); // 13:45: the whole hour, though +1 €/MWh
-    println!("{} zeroed — {}", view.zeroed_quarter_hours(), rule.basis_on(noon.berlin_date())?);
+    let roof = Plant::solar(
+        Solar::Building { full_feed_in: false },
+        Kilowatt::new(dec!(9.8))?,
+        Date::ymd(2026, 8, 15)?,
+    );
+    let delivery = Date::ymd(2026, 9, 1)?;
+    let tariff = roof.feed_in_tariff(delivery)?;
+    assert_eq!(*tariff.value(), Price::ct_per_kwh(dec!(7.70)));
+    assert!(tariff.held().is_none());
+    println!("{tariff}"); // Amount and statutory basis
     Ok(())
 }
 ```
 
-One example per role, run in CI:
+The [solar table](https://hupe1980.github.io/eeg/docs/solar-rates/) gives this roof
+an applicable value of 8.10 ct/kWh. The § 53 deduction of 0.40 ct/kWh leaves 7.70 ct/kWh.
 
-| Example | For |
+## Examples
+
+From the repository, try `cargo run --example rate -- --kw 9.8 --since 2026-08-15`.
+
+| Example | Calculation |
 |---|---|
-| [`rate`](examples/rate.rs) | installers: `cargo run --example rate -- --kw 9.8 --since 2026-08-15` |
-| [`premium`](examples/premium.rs) | direct marketers: market value basis and premium |
-| [`tomorrow`](examples/tomorrow.rs) | energy managers: which quarter hours of tomorrow pay nothing |
-| [`settle_month`](examples/settle_month.rs) | grid operators: a month with context, kWh in zeroed quarter hours, affected days |
-| [`support_end`](examples/support_end.rs) | wind farms: the award at the site, the last day it is paid |
+| [`rate`](examples/rate.rs) | Rooftop solar value and tariff |
+| [`premium`](examples/premium.rs) | Market value period and premium |
+| [`tomorrow`](examples/tomorrow.rs) | Negative-price intervals for one day |
+| [`settle_month`](examples/settle_month.rs) | Affected energy and days across month boundaries |
+| [`support_end`](examples/support_end.rs) | Wind award, site correction and last day of support |
+| [`feed_in_cap`](examples/feed_in_cap.rs) | Export limits for 2018, 2025 and 2027 roofs |
+| [`eeg_2027`](examples/eeg_2027.rs) | Proposed payments and post-support claims |
 
-## Principles
+## Integration
 
-- **Exact.** Decimals with a unit, never floats. Rounding only where the statute rounds. An
-  hour's quarter-hour mean is compared exactly, in any order: a float mean gets real hours wrong.
-- **Explicit.** No input has a default; the law's version is derived, never passed. A rule that
-  needs an unstated fact fails naming it; `plant.missing_facts()` lists them for a form.
-- **Never a guess.** A run of negative hours at the edge of the prices is `Undetermined`.
-  Commissioning from 2027 (no promulgated law) and provisions awaiting EU state-aid approval are
-  refused by name.
-- **Small.** `no_std`, no allocation, no I/O, one dependency (`rust_decimal`, re-exported).
-  Rust 1.85+.
+- **Runtime.** Rust 1.85+, `no_std`, no allocation, clock or I/O. The only required direct
+  dependency is `rust_decimal`. Optional features include `serde`, `time` and `jiff`.
+- **Inputs.** Supply prices with their unit and dates in the Berlin market calendar.
+  The plant's dates select the edition. `missing_facts()` helps collect additional inputs.
+- **Negative prices.** Apply [§ 51 or § 51b](https://hupe1980.github.io/eeg/docs/negative-prices/)
+  to the complete series, then select the billing window. Resolve `Undetermined` intervals first.
+- **Export limits.** [§ 9](https://hupe1980.github.io/eeg/docs/feed-in-caps/) covers grid-feeding
+  solar since 2012 and other supported cohorts for days from 25 February 2025. For older
+  solar, `LegacyControl` states the actual 70% limit, remote control or effective removal.
+- **Wind and post-support payments.** See [statutory wind values](https://hupe1980.github.io/eeg/docs/values/#statutory-onshore-wind)
+  and [annual deductions](https://hupe1980.github.io/eeg/docs/eeg-2027/#post-support-plants).
 
-Features: `serde` (answers serialize with their citations; prices carry their unit), `time` and
-`jiff` (conversions).
+## Verification
 
-## Documentation
-
-- [Documentation](https://hupe1980.github.io/eeg/): what the EEG pays, each rule with worked
-  figures, the readings `eeg` follows where authorities disagree.
-- [Solar rates 2014 – 2026](https://hupe1980.github.io/eeg/docs/solar-rates/): every statutory
-  value, feed-in tariff and Mieterstromzuschlag, generated by `eeg`.
-- [Scoreboard](https://hupe1980.github.io/eeg/docs/scoreboard/): `eeg` against the TSOs' tables,
-  by version and month.
-- [Glossary](https://hupe1980.github.io/eeg/docs/glossary/): the German terms in English.
-- [API reference](https://docs.rs/eeg).
+Run `just ci` with Python 3.11+ and Zola 0.23.6. Use `just site` for live preview.
+The [data comparison](https://hupe1980.github.io/eeg/docs/scoreboard/) reports missing
+prices and unresolved periods separately. This software provides no legal advice.
 
 ## Licence
 

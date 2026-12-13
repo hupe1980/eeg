@@ -26,16 +26,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify the reviewed rules and public evidence
+        run: python3 -I tools/release.py
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: install zola
         run: |
           set -euo pipefail
-          VERSION=0.23.4
-          curl -sSfL "https://github.com/getzola/zola/releases/download/v${VERSION}/zola-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
-            | tar xz -C /usr/local/bin zola
+          VERSION=0.23.6
+          curl -fsSL "https://github.com/getzola/zola/releases/download/v${VERSION}/zola-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o "$RUNNER_TEMP/zola.tar.gz"
+          echo "8f5132b3522412d04e395e0b25f6d68613ad272a873e54a2b3ebf664873024a4  $RUNNER_TEMP/zola.tar.gz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/zola.tar.gz" -C /usr/local/bin zola
       - name: build
         run: zola --root site build --base-url "${{ steps.pages.outputs.base_url }}"
+      - run: python3 -I tests/test_site.py
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/public

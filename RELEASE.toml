@@ -1,0 +1,63 @@
+# Technical release review. The EEG 2027 model follows the Bundestag text only.
+# Promoting a model to settlement use requires a Gazette comparison and a new review.
+# Record a Commission decision, scope, applies_from and boundary examples before
+# changing pending to approved. Recompute digest with python3 -I tools/release.py --digest.
+reviewer = "Codex (technical review)"
+reviewed = 2026-12-13
+digest = "3e637273923d4d78bb7cb1aaf592f76dbf0e826d912c25d0205841e3608de9d9"
+
+[rules.caps]
+edition = "EEG 2027"
+provisions = "§§ 3, 9, 100"
+effective = 2027-01-01
+transition = "New cohorts and zero-feed-in declarations for earlier cohorts"
+examples = "tests/feed_in.rs — 20/100 kW, permanent share and control test"
+model = "https://dserver.bundestag.de/btd/21/096/2109691.pdf"
+comparison = "modelling-only"
+
+[rules.payments]
+edition = "EEG 2027"
+provisions = "§§ 19–25, 48, 48a, 49, 51–51b, 53, 100, 104 and Anlage 1"
+effective = 2027-01-01
+transition = "Commissioning or bid from 2027, subject to § 104"
+examples = "tests/payments_2027.rs — § 48 Abs. 2a, annual roof table, degression and held amounts"
+model = "https://dserver.bundestag.de/btd/21/096/2109691.pdf"
+comparison = "modelling-only"
+approval = "pending"
+
+[rules.post_support]
+edition = "EEG 2027"
+provisions = "§§ 3, 21, 23b, 25, 53, 100, 104"
+effective = 2027-01-01
+transition = "2020 tariff claim, compare original support expiry before 31 December 2026 with expiry on or after it"
+examples = "tests/payments_2027.rs — post_support_plants"
+model = "https://dserver.bundestag.de/btd/21/096/2109691.pdf"
+comparison = "modelling-only"
+approval = "pending"
+
+[rules.earlier_caps]
+edition = "EEG 2023"
+provisions = "§ 9 and § 100 Abs. 3, 3a, 3b and 5 with § 9 EEG 2014, 2017 and 2021"
+effective = 2025-02-25
+transition = "Grid-feeding solar of 2012–22 and plants of 2023–26 keep their own rules, verify continuation under § 100 EEG 2027"
+examples = "tests/feed_in.rs — legacy::matrix, release_window_and_group, 25 February 2025, 25/100 kW and control test"
+gazette = "https://www.recht.bund.de/bgbl/1/2025/51/regelungstext.pdf?__blob=publicationFile&v=3"
+comparison = "published-examples"
+
+[rules.deductions]
+edition = "EEG 2023"
+provisions = "§ 53 Abs. 4"
+effective = 2023-01-01
+transition = "Annual notices for post-support plants, review 2027 claims under § 100 separately"
+examples = "tests/deductions.rs — annual notices and meter boundary"
+gazette = "https://www.bgbl.de/xaver/bgbl/start.xav?start=%2F%2F%2A%5B%40attr_id%3D%27bgbl122s1237.pdf%27%5D&startbk=Bundesanzeiger_BGBl"
+comparison = "published-examples"
+
+[rules.wind]
+edition = "EEG 2023"
+provisions = "§§ 36h, 46"
+effective = 2023-01-01
+transition = "Initial ordinary statutory values for the 2025 and 2026 commissioning years"
+examples = "tests/statutory_wind.rs — reference years and correction factors"
+gazette = "https://www.bgbl.de/xaver/bgbl/start.xav?start=%2F%2F%2A%5B%40attr_id%3D%27bgbl122s1237.pdf%27%5D&startbk=Bundesanzeiger_BGBl"
+comparison = "published-examples"

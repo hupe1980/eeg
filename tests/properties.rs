@@ -3,8 +3,8 @@
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
-    Date, Exemptions, Fact, Fuel, Kilowatt, Law, Plant, Price, QuarterHour, Regime, Region, SiteQuality,
-    SmartMeter, Solar, Status, Technology, Tender,
+    CapGroup, ControlTest, Date, Error, Exemptions, Fact, FeedInCap, Fuel, Kilowatt, Law, Plant, Price,
+    QuarterHour, Regime, Region, SiteQuality, SmartMeter, Solar, Status, Technology, Tender,
 };
 use proptest::prelude::*;
 
@@ -94,8 +94,9 @@ proptest! {
     /// SR-003: the rule from stated facts answers as the plant's rule, on every day.
     #[test]
     fn the_rule_from_facts_is_the_plants_rule(
-        technology in technology(), (y, m) in (2014i32..2027, 1u8..=12), own in 1u32..6000, extra in 0u32..3000,
-        meter in smart_meter(), pilot in any::<bool>(), demo in any::<bool>(), bid in prop::option::of(2014i32..2027),
+        technology in technology(), (y, m) in (2014i32..2031, 1u8..=12), own in 1u32..6000, extra in 0u32..3000,
+        meter in smart_meter(), pilot in any::<bool>(), demo in any::<bool>(), bid in prop::option::of(2014i32..2031),
+        direct in prop::option::of(any::<bool>()),
         days in prop::collection::vec((2015i32..2031, 1u8..=12, 1u8..=28), 1..20),
     ) {
         let capacity = Kilowatt::new(Decimal::from(own)).unwrap();
@@ -105,24 +106,81 @@ proptest! {
         if let Some(meter) = meter { plant = plant.with_smart_meter(meter); }
         if pilot { plant = plant.with_pilot_wind(); }
         if demo { plant = plant.with_demonstration(); }
+        if let Some(direct) = direct { plant = plant.with_direct_marketing(direct); }
         let Ok(regime) = plant.regime() else { return Ok(()) };
-        let facts = Exemptions { technology, capacity, grouped_capacity: grouped, smart_meter: meter, pilot_wind: pilot, demonstration: demo };
+        let facts = Exemptions { technology, capacity, grouped_capacity: grouped, smart_meter: meter, direct_marketing: direct, pilot_wind: pilot, demonstration: demo };
         let (a, b) = (plant.negative_price_rule(), regime.rule(facts));
-        prop_assert_eq!(a, b);
-        let Ok(rule) = a else { return Ok(()) };
+        // Equal but for the citation of § 51b, which only the plant can date to EEG 2027.
+        prop_assert_eq!(a.map(|r| r.regime()), b.map(|r| r.regime()));
+        let (Ok(rule), Ok(other)) = (a, b) else { return Ok(()) };
         for (y, m, d) in days {
             let day = Date::ymd(y, m, d).unwrap();
-            prop_assert_eq!(rule.exemption_on(day), b.unwrap().exemption_on(day));
+            prop_assert_eq!(rule.exemption_on(day), other.exemption_on(day));
             prop_assert_eq!(rule.basis_on(day).is_ok(), rule.granularity_on(day).is_ok());
         }
+    }
+
+    /// SR-007 (005), SR-005 (008): the § 9 cap never panics, a zero-feed-in declaration in force
+    /// always wins, a stated fact never turns an answer into a refusal, a plant of 2027 (or of
+    /// 2023 – 2026 from 2025-02-25) refuses only for a missing fact, and EEG 2023 caps at 60 % only.
+    #[test]
+    fn the_cap_is_total(
+        kind in prop_oneof![Just(Solar::Building { full_feed_in: false }), Just(Solar::Garden), Just(Solar::Other)],
+        size in prop_oneof![1u32..250, Just(20), Just(100)], site_extra in 0u32..150, op_extra in 0u32..150,
+        (y, m) in (2012i32..2029, 1u8..=12), on in (1900i32..=2200, 1u8..=12),
+        direct in prop::option::of(any::<bool>()), test in prop::option::of(prop::option::of(2020i32..2035)),
+        zero in prop::option::of(2020i32..2035), plug in any::<bool>(), group in any::<bool>(), max in any::<bool>(),
+    ) {
+        let own = if max { Kilowatt::new(Decimal::MAX).unwrap() } else { Kilowatt::new(Decimal::from(size)).unwrap() };
+        let mut plant = Plant::solar(kind, own, Date::ymd(y, m, 1).unwrap());
+        if y < 2023 { plant = plant.with_legacy_control(eeg::LegacyControl::Limit70); }
+        if group {
+            let site = Kilowatt::new(own.get().saturating_add(Decimal::from(site_extra + op_extra))).unwrap();
+            let operator = Kilowatt::new(own.get().saturating_add(Decimal::from(op_extra))).unwrap();
+            plant = plant.with_cap_group(CapGroup::new(site, operator).unwrap());
+        }
+        if let Some(direct) = direct { plant = plant.with_direct_marketing(direct); }
+        if let Some(test) = test {
+            plant = plant.with_control_test(test.map_or(ControlTest::Pending, |y| ControlTest::Passed(Date::ymd(y, 1, 1).unwrap())));
+        }
+        if let Some(z) = zero { plant = plant.with_zero_feed_in(Date::ymd(z, 1, 1).unwrap()); }
+        if plug { plant = plant.with_plug_in(); }
+        let day = Date::ymd(on.0, on.1, 1).unwrap();
+        let cap = plant.feed_in_cap(day);
+        let covered = day >= plant.commissioned() && day >= Date::ymd(2025, 2, 25).unwrap();
+        if !covered {
+            prop_assert!(matches!(cap, Err(Error::NoData { .. })), "{:?}", cap);
+        } else if zero.is_some_and(|z| Date::ymd(z, 1, 1).unwrap() <= day && day >= Date::ymd(2027, 1, 1).unwrap()) {
+            prop_assert_eq!(cap.map(|c| c.into_value()), Ok(FeedInCap::ZERO));
+        } else {
+            prop_assert!(matches!(cap, Ok(_) | Err(Error::MissingFact { .. })), "{:?}", cap);
+        }
+        // EEG 2023 has no 50 %: only 60 % and zero.
+        if let Ok(c) = &cap {
+            let share = c.value().share;
+            prop_assert!(share.is_none() || [0, 50, 60, 70].map(Decimal::from).contains(&share.unwrap()));
+            if share == Some(Decimal::from(70)) {
+                prop_assert!((y, m) <= (2022, 9));
+                let ceiling = if y < 2021 { 30 } else { 25 };
+                prop_assert!(size <= ceiling);
+            }
+            if (2023..2027).contains(&y) && share.is_some_and(|s| !s.is_zero()) {
+                prop_assert_eq!(share, Some(Decimal::from(60)));
+            }
+        }
+        let stated = plant.with_direct_marketing(direct.unwrap_or(false)).with_control_test(ControlTest::Pending);
+        if covered {
+            prop_assert!(stated.feed_in_cap(day).is_ok());
+        }
+        let _ = plant.missing_facts().count();
     }
 
     /// SR-005: extreme facts never panic.
     #[test]
     fn extreme_facts_never_panic(technology in technology(), meter in smart_meter(), (y, m, d) in (1900i32..=2200, 1u8..=12, 1u8..=28), prices in series()) {
         let max = Kilowatt::new(Decimal::MAX).unwrap();
-        let facts = Exemptions { technology, capacity: max, grouped_capacity: max, smart_meter: meter, pilot_wind: true, demonstration: true };
-        for regime in [Regime::NotApplicable, Regime::SixHours, Regime::FourHours, Regime::YearlyHours, Regime::EveryQuarterHour, Regime::TwoCents] {
+        let facts = Exemptions { technology, capacity: max, grouped_capacity: max, smart_meter: meter, direct_marketing: Some(false), pilot_wind: true, demonstration: true };
+        for regime in [Regime::NotApplicable, Regime::SixHours, Regime::FourHours, Regime::YearlyHours, Regime::EveryQuarterHour, Regime::TwoCents, Regime::Eeg2027] {
             if let Ok(rule) = regime.rule(facts) {
                 let day = Date::ymd(y, m, d).unwrap();
                 let _ = (rule.exemption_on(day), rule.basis_on(day), rule.granularity_on(day));
@@ -140,7 +198,7 @@ proptest! {
         let q = view.iter().map(|(q, _)| q).zip(quantities.iter().map(|n| if n % 7 == 0 { Decimal::MAX } else { Decimal::from(*n) }));
         let _ = view.sum_over(q);
         for (q, p) in &prices { let _ = rule.zeroes(*q, *p); }
-        let _ = (plant.applicable_value(), plant.feed_in_tariff(), plant.fallback_tariff(), plant.market_premium(Price::ct_per_kwh(Decimal::MIN)));
+        let _ = (plant.applicable_value(billed()), plant.feed_in_tariff(billed()), plant.fallback_tariff(), plant.market_premium(billed(), Price::ct_per_kwh(Decimal::MIN)));
         let _ = plant.extension(&[(2025, u32::MAX), (2026, u32::MAX)]).map(|e| e.into_value().end_after(Date::ymd(2045, 12, 31).unwrap()));
     }
 
@@ -158,13 +216,13 @@ proptest! {
         let mut wind = Plant::new(Technology::WindOnshore, kw, commissioned).with_tender(tender);
         if let Ok(quality) = SiteQuality::percent(percent, region) {
             wind = wind.with_site_quality(quality);
-            if let Ok(value) = wind.applicable_value() {
+            if let Ok(value) = wind.applicable_value(billed()) {
                 prop_assert!(award.is_zero() || value.value().as_ct_per_kwh().scale() <= 2);
             }
         }
         let roof = Plant::solar(Solar::Building { full_feed_in: false }, group, commissioned);
         for plant in [wind, roof, roof.with_tender(tender), roof.with_threshold_capacity(kw)] {
-            let _ = (plant.applicable_value(), plant.feed_in_tariff(), plant.fallback_tariff(), plant.tenant_supplement());
+            let _ = (plant.applicable_value(billed()), plant.feed_in_tariff(billed()), plant.fallback_tariff(), plant.tenant_supplement());
             let _ = (plant.missing_facts().count(), plant.support_end());
             let _ = plant.extension(&[(y, u32::MAX), (i32::MAX, 1), (i32::MIN, 1)]);
         }
@@ -182,22 +240,22 @@ proptest! {
         let plant = |kind| Plant::solar(kind, kw(watts), commissioned).with_threshold_capacity(kw(watts + before));
         let (partial, full) = (Solar::Building { full_feed_in: false }, Solar::Building { full_feed_in: true });
         let plant_of_kind = plant([partial, full, Solar::Other][kind as usize]);
-        let Ok(value) = plant_of_kind.applicable_value() else {
+        let Ok(value) = plant_of_kind.applicable_value(billed()) else {
             let asks = plant_of_kind.missing_facts().any(|f| f == Fact::ApplicableValue);
             prop_assert!(asks);
             return Ok(());
         };
         let ct = value.value().as_ct_per_kwh();
         prop_assert!(Decimal::from(4) < ct && ct < Decimal::from(14), "{}", value);
-        if let (Ok(partial), Ok(full)) = (plant(partial).applicable_value(), plant(full).applicable_value()) {
+        if let (Ok(partial), Ok(full)) = (plant(partial).applicable_value(billed()), plant(full).applicable_value(billed())) {
             prop_assert!(partial.value() <= full.value());
         }
-        if let Ok(tariff) = plant_of_kind.feed_in_tariff() {
+        if let Ok(tariff) = plant_of_kind.feed_in_tariff(billed()) {
             let deducted = ct - tariff.value().as_ct_per_kwh();
             prop_assert!((Decimal::new(35, 2)..=Decimal::new(40, 2)).contains(&deducted), "{}", deducted);
         }
         // Anlage 1 is cited last: nothing was dropped.
-        let premium = plant_of_kind.market_premium(Price::ZERO).unwrap();
+        let premium = plant_of_kind.market_premium(billed(), Price::ZERO).unwrap();
         prop_assert!(premium.basis().cites(Law::Eeg2023, "Anlage 1 Nr. 2"));
         prop_assert!(y >= 2023 || premium.basis().cites(Law::Eeg2023, "§ 100 Abs. 43"));
     }
@@ -267,4 +325,86 @@ fn no_floating_point_in_the_source() {
             }
         }
     }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(400))]
+
+    /// SR-007 (006): EEG 2027 payments never panic on any plant, day or price; each is held;
+    /// the tariff is below the value, the pass-through at most 10 ct/kWh, and a quarter hour's
+    /// contribution between zero and the yearly one.
+    #[test]
+    fn eeg_2027_payments_are_total(
+        kind in prop_oneof![Just(Solar::Building { full_feed_in: false }), Just(Solar::Building { full_feed_in: true }), Just(Solar::Garden), Just(Solar::Other)],
+        kw in prop_oneof![1u32..2000, Just(20), Just(50), Just(200)], extra in 0u32..30, max in any::<bool>(),
+        (y, m) in (2027i32..2032, 1u8..=12), on in (1900i32..=2200, 1u8..=12),
+        meter in smart_meter(), direct in prop::option::of(any::<bool>()), premium in prop::option::of(2027i32..2032),
+        market in price(), deduction in price(), spot in price(), plug in any::<bool>(), waiver in prop::option::of(1900i32..=2200),
+    ) {
+        let own = if max { Decimal::MAX } else { Decimal::from(kw) / Decimal::TEN };
+        let own = Kilowatt::new(own).unwrap();
+        let mut plant = Plant::solar(kind, own, Date::ymd(y, m, 1).unwrap());
+        if let Some(group) = own.get().checked_add(Decimal::from(extra)) {
+            plant = plant.with_threshold_capacity(Kilowatt::new(group).unwrap());
+        }
+        if let Some(meter) = meter { plant = plant.with_smart_meter(meter); }
+        if let Some(direct) = direct { plant = plant.with_direct_marketing(direct); }
+        if let Some(first) = premium { plant = plant.with_market_premium_since(Date::ymd(first, 6, 1).unwrap()); }
+        if plug { plant = plant.with_plug_in(); }
+        if let Some(w) = waiver { plant = plant.with_premium_waiver(Date::ymd(w, 12, 31).unwrap()); }
+        let day = Date::ymd(on.0, on.1, 1).unwrap();
+        let held = Some(eeg::Provision { law: Law::Eeg2027, fassung: None, para: "§ 104 Abs. 1" });
+        let value = plant.applicable_value(day);
+        if let Ok(v) = &value { prop_assert_eq!(v.held(), held); }
+        if let (Ok(v), Ok(t)) = (&value, plant.feed_in_tariff(day)) {
+            prop_assert!(t.value() < v.value());
+            prop_assert_eq!(t.held(), held);
+        }
+        if let Ok(paid) = plant.pass_through(day, market, deduction) {
+            prop_assert!(*paid.value() >= Price::ZERO || deduction < Price::ZERO);
+            prop_assert!(paid.value().as_ct_per_kwh() <= Decimal::TEN || deduction < Price::ZERO);
+        }
+        let _ = (plant.market_premium(day, market), plant.fallback_tariff(), plant.tenant_supplement());
+        if let Ok(rb) = plant.refinancing_contribution(day, market) {
+            let rb = rb.into_value();
+            if let Ok(q) = rb.at(spot) {
+                prop_assert!(q >= Price::ZERO && q <= rb.yearly);
+            }
+        }
+        let _ = (plant.support_end(), plant.extension(&[(y, u32::MAX)]), plant.missing_facts().count());
+        if let Ok(rule) = plant.negative_price_rule() {
+            let _ = (rule.exemption_on(day), rule.basis_on(day), rule.granularity_on(day));
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(400))]
+
+    /// Post-support plants (§ 100 Abs. 7 EEG 2023, § 100 Abs. 5 EEG 2027): never a panic; paid
+    /// only from 2023 to 2032, after support ends, at most 10 ct/kWh; held exactly when paid from
+    /// 2027 on a claim that starts in 2027 or later.
+    #[test]
+    fn post_support_pass_through_is_total(
+        technology in prop_oneof![Just(Technology::Solar(Solar::Building { full_feed_in: false })), Just(Technology::WindOnshore), Just(Technology::Hydro), Just(Technology::Biomass(Fuel::Biogas))],
+        (y, m) in (1950i32..2021, 1u8..=12), kw in 1u32..2000, on in (1900i32..=2200, 1u8..=12),
+        claim in prop::option::of(any::<bool>()), meter in smart_meter(), market in price(), deduction in price(),
+    ) {
+        let mut plant = Plant::new(technology, Kilowatt::new(Decimal::from(kw) / Decimal::TEN).unwrap(), Date::ymd(y, m, 1).unwrap());
+        if let Some(claim) = claim { plant = plant.with_tariff_on_2020_12_31(claim); }
+        if let Some(meter) = meter { plant = plant.with_smart_meter(meter); }
+        let day = Date::ymd(on.0, on.1, 1).unwrap();
+        let _ = plant.missing_facts().count();
+        if let Ok(paid) = plant.pass_through(day, market, deduction) {
+            let end = plant.support_end().unwrap().into_value();
+            prop_assert!(day > end && (2023..=2032).contains(&day.year()));
+            prop_assert!(paid.value().as_ct_per_kwh() <= Decimal::TEN || deduction < Price::ZERO);
+            prop_assert_eq!(paid.held().is_some(), day.year() >= 2027 && end.year() >= 2026);
+        }
+    }
+}
+
+/// The day billed: no value before 2027 changes with it.
+fn billed() -> Date {
+    Date::ymd(2026, 12, 31).unwrap()
 }

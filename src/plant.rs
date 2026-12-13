@@ -5,7 +5,9 @@ use core::fmt;
 use rust_decimal::Decimal;
 
 use crate::data::*;
-use crate::{Date, Error, Fact, Kilowatt, Law, Price, Subject};
+use crate::feed_in::{CapGroup, ControlTest, LegacyControl};
+use crate::provision::Provision;
+use crate::{Date, Error, Fact, Kilowatt, Law, Price};
 
 /// Below this a site quality is a ratio given as percent.
 const LEAST_SITE_QUALITY: Decimal = Decimal::TWO;
@@ -35,6 +37,10 @@ impl Technology {
     pub(crate) fn is_wind(self) -> bool {
         matches!(self, Technology::WindOnshore | Technology::WindOffshore)
     }
+
+    pub(crate) fn is_solar(self) -> bool {
+        matches!(self, Technology::Solar(_))
+    }
 }
 
 /// Where a solar plant is installed.
@@ -50,6 +56,11 @@ pub enum Solar {
         #[doc(alias = "Volleinspeisung")]
         full_feed_in: bool,
     },
+    /// A garden plant: on the plot of a residential building that cannot carry one, at most
+    /// 20 kW (§ 48 Abs. 1 S. 1 Nr. 1a, from 16.05.2024). Paid the § 48 Abs. 1 value; in the
+    /// second segment for § 9 (§ 3 Nr. 41b EEG 2027).
+    #[doc(alias = "Garten-PV")]
+    Garden,
     /// Every other solar plant, e.g. ground-mounted (§ 48 Abs. 1).
     #[doc(alias = "Freiflächenanlage")]
     Other,
@@ -131,6 +142,16 @@ pub enum SmartMeter {
     None,
 }
 
+/// A stated entitlement to statutory onshore wind valuation under § 46 EEG 2023.
+/// Establish eligibility under § 22 Abs. 2 separately.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StatutoryWind {
+    /// Conventional turbine.
+    Conventional,
+    /// Flugwindenergieanlage. Its special rules under § 46 Abs. 3 are outside this calculation.
+    Airborne,
+}
+
 /// Whether a site lies in the Südregion (§ 3 Nr. 43c, Anlage 5 EEG 2023).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[doc(alias = "Südregion")]
@@ -188,6 +209,8 @@ pub enum Version {
     Eeg2021,
     /// EEG 2023.
     Eeg2023,
+    /// EEG 2027: its payments are held by § 104 Abs. 1 until the EU approval ([`Cited::held`](crate::Cited::held)).
+    Eeg2027,
 }
 
 impl Version {
@@ -198,6 +221,7 @@ impl Version {
             Version::Eeg2017 => Some(Law::Eeg2017),
             Version::Eeg2021 => Some(Law::Eeg2021),
             Version::Eeg2023 => Some(Law::Eeg2023),
+            Version::Eeg2027 => Some(Law::Eeg2027),
         }
     }
 }
@@ -218,11 +242,14 @@ impl fmt::Display for Version {
 /// a rule that needs an unstated fact fails with [`Error::MissingFact`].
 ///
 /// ```
-/// use eeg::{Date, Kilowatt, Plant, SmartMeter, Solar};
+/// use eeg::{ControlTest, Date, Fact, Kilowatt, Plant, SmartMeter, Solar};
 /// use rust_decimal_macros::dec;
 ///
 /// let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(9.8))?, Date::ymd(2026, 8, 15)?)
 ///     .with_smart_meter(SmartMeter::None);
+/// // § 9 asks how the electricity is sold and whether the control path is tested.
+/// assert!(plant.missing_facts().eq([Fact::DirectMarketing, Fact::ControlTest]));
+/// let plant = plant.with_direct_marketing(false).with_control_test(ControlTest::Pending);
 /// assert_eq!(plant.missing_facts().count(), 0);
 /// # Ok::<(), eeg::Error>(())
 /// ```
@@ -235,11 +262,21 @@ pub struct Plant {
     pub(crate) tender: Option<Tender>,
     pub(crate) value: Option<Price>,
     pub(crate) smart_meter: Option<SmartMeter>,
+    pub(crate) statutory_wind: Option<StatutoryWind>,
     pub(crate) site_quality: Option<SiteQuality>,
     pub(crate) threshold: Option<Kilowatt>,
     pub(crate) opt_in: Option<Date>,
     pub(crate) pilot_wind: bool,
     pub(crate) demonstration: bool,
+    pub(crate) legacy_control: Option<LegacyControl>,
+    pub(crate) control_test: Option<ControlTest>,
+    pub(crate) direct_marketing: Option<bool>,
+    pub(crate) cap_group: Option<CapGroup>,
+    pub(crate) zero_feed_in: Option<Date>,
+    pub(crate) plug_in: bool,
+    pub(crate) premium_since: Option<Date>,
+    pub(crate) waiver: Option<Date>,
+    pub(crate) tariff_2020: Option<bool>,
 }
 
 impl Plant {
@@ -252,11 +289,21 @@ impl Plant {
             tender: None,
             value: None,
             smart_meter: None,
+            statutory_wind: None,
             site_quality: None,
             threshold: None,
             opt_in: None,
             pilot_wind: false,
             demonstration: false,
+            legacy_control: None,
+            control_test: None,
+            direct_marketing: None,
+            cap_group: None,
+            zero_feed_in: None,
+            plug_in: false,
+            premium_since: None,
+            waiver: None,
+            tariff_2020: None,
         }
     }
 
@@ -275,8 +322,8 @@ impl Plant {
     }
 
     /// The anzulegender Wert, where the crate does not compute it: solar above the size limit of
-    /// its law or commissioned before 2014-08-01, and every non-solar technology (whose statutory
-    /// values blend by the annual Bemessungsleistung, known only at settlement). A stated value is final: it
+    /// its law or commissioned before 2014-08-01, or a plant whose statutory value needs the
+    /// annual Bemessungsleistung known only at settlement. A stated value is final. It
     /// replaces the table, and the award with its site correction.
     #[must_use]
     pub fn with_value(mut self, value: Price) -> Plant {
@@ -292,7 +339,17 @@ impl Plant {
         self
     }
 
-    /// The site quality of a tendered onshore wind plant, which corrects its award (§ 36h).
+    /// Confirm eligibility for statutory onshore wind valuation and state the turbine type.
+    /// For conventional turbines above 50 kW commissioned in 2025 or 2026,
+    /// [the reference](Plant::wind_reference) and [site quality](Plant::with_site_quality)
+    /// determine the initial value. Stated final values and tenders take precedence.
+    #[must_use]
+    pub fn with_statutory_wind(mut self, kind: StatutoryWind) -> Plant {
+        self.statutory_wind = Some(kind);
+        self
+    }
+
+    /// The site quality of an onshore wind plant for its award or statutory value (§ 36h).
     ///
     /// Pass the quality of the period asked about: the grid operator re-sets it from the actual
     /// yield from the sixth, eleventh and sixteenth year on (§ 36h Abs. 2).
@@ -345,6 +402,100 @@ impl Plant {
         self
     }
 
+    /// The actual arrangement for a solar site that could choose remote control or a 70% limit.
+    /// See [`LegacyControl`] for the release window and [`Plant::feed_in_cap`] for the day assessed.
+    #[must_use]
+    pub fn with_legacy_control(mut self, control: LegacyControl) -> Plant {
+        self.legacy_control = Some(control);
+        self
+    }
+
+    /// Whether its control path through the smart meter and control box has been tested: the
+    /// temporary § 9 caps end on the date of the first successful test.
+    #[must_use]
+    pub fn with_control_test(mut self, test: ControlTest) -> Plant {
+        self.control_test = Some(test);
+        self
+    }
+
+    /// Whether the operator sells the electricity through direct marketing (Direktvermarktung)
+    /// on the day in question. This can affect temporary § 9 limits and the § 51 exemption
+    /// in the EEG 2027 preview.
+    #[must_use]
+    #[doc(alias = "Direktvermarktung")]
+    pub fn with_direct_marketing(mut self, direct: bool) -> Plant {
+        self.direct_marketing = Some(direct);
+        self
+    }
+
+    /// The capacities § 9 Abs. 3 adds up for the § 9 thresholds. Without it, the plant's own.
+    #[must_use]
+    pub fn with_cap_group(mut self, group: CapGroup) -> Plant {
+        self.cap_group = Some(group);
+        self
+    }
+
+    /// The operator declared to the grid operator, on this date, that the plant feeds in
+    /// nothing (Nulleinspeiseanlage, § 3 Nr. 36b EEG 2027). Outside every § 9 cap from then on;
+    /// for a plant commissioned before 2027, from 2027-01-01 (§ 100 Abs. 10 EEG 2027).
+    #[must_use]
+    #[doc(alias = "Nulleinspeiseanlage")]
+    pub fn with_zero_feed_in(mut self, declared: Date) -> Plant {
+        self.zero_feed_in = Some(declared);
+        self
+    }
+
+    /// A plug-in solar device (Steckersolargerät) behind a consumer's connection, with at most
+    /// 800 VA of inverter output. Under EEG 2023 and 2027, outside the § 9 caps up to 2 kW; above that the
+    /// statement has no effect, as in the statute.
+    #[must_use]
+    #[doc(alias = "Steckersolargerät")]
+    #[doc(alias = "Balkonkraftwerk")]
+    pub fn with_plug_in(mut self) -> Plant {
+        self.plug_in = true;
+        self
+    }
+
+    /// The day the plant was first assigned to the market premium (§ 21b Abs. 6 EEG 2027): a
+    /// roof under 20 kW so assigned by 2028-12-31 has no feed-in tariff from then on.
+    #[must_use]
+    #[doc(alias = "Marktprämie")]
+    pub fn with_market_premium_since(mut self, first: Date) -> Plant {
+        self.premium_since = Some(first);
+        self
+    }
+
+    /// The operator notified the grid operator on this date that the plant gives up the market
+    /// premium for good (§ 21e Abs. 1 EEG 2027). From 1 January of the second year after the
+    /// notice, the premium and the refinancing contribution end. A notice after the ninth calendar
+    /// year after commissioning has no effect. The compensation payment of § 21e Abs. 2 awaits the
+    /// ordinance under § 95 Nr. 7 and is not computed.
+    #[must_use]
+    #[doc(alias = "Verzicht")]
+    pub fn with_premium_waiver(mut self, notified: Date) -> Plant {
+        self.waiver = Some(notified);
+        self
+    }
+
+    /// The first day without premium and refinancing contribution under § 21e, if a valid
+    /// waiver was notified.
+    pub(crate) fn waived_from(&self) -> Option<Date> {
+        let notified = self.waiver?;
+        if self.version() != Version::Eeg2027 || notified.year() > self.commissioned.year() + WAIVER_YEARS {
+            return None;
+        }
+        Date::ymd(notified.year() + 2, 1, 1).ok()
+    }
+
+    /// Whether the plant had a feed-in tariff claim on 2020-12-31. A plant commissioned before
+    /// 2021 that did is paid the pass-through of EEG 2027 once its support has ended (§ 100 Abs. 5
+    /// EEG 2027, [`Plant::pass_through`]); one that was direct-marketed then is not moved by it.
+    #[must_use]
+    pub fn with_tariff_on_2020_12_31(mut self, had: bool) -> Plant {
+        self.tariff_2020 = Some(had);
+        self
+    }
+
     /// The technology.
     pub fn technology(&self) -> Technology {
         self.technology
@@ -382,13 +533,11 @@ impl Plant {
         }
     }
 
-    /// The version of the EEG that governs the plant.
-    ///
-    /// Fails with [`Error::NoData`] for commissioning (and bid) from 2027-01-01: no law for it
-    /// is promulgated.
-    pub fn version(&self) -> Result<Version, Error> {
+    /// The version of the EEG that governs the plant, from its key date: commissioning, or the
+    /// bid date if earlier.
+    pub fn version(&self) -> Version {
         let key = self.key_date();
-        Ok(if key < EEG2014_FROM {
+        if key < EEG2014_FROM {
             Version::Before2014
         } else if key < EEG2017_FROM {
             Version::Eeg2014
@@ -396,11 +545,23 @@ impl Plant {
             Version::Eeg2017
         } else if key < EEG2023_FROM {
             Version::Eeg2021
-        } else if key < NO_LAW_FROM {
+        } else if key < EEG2027_FROM {
             Version::Eeg2023
         } else {
-            return Err(Error::NoData { subject: Subject::Law, date: key });
-        })
+            Version::Eeg2027
+        }
+    }
+
+    /// What holds this plant's payments back: § 104 Abs. 1 EEG 2027 until the EU approval is
+    /// announced, for every plant under EEG 2027.
+    pub(crate) fn hold(&self) -> Option<Provision> {
+        if self.version() == Version::Eeg2027 { eeg2027_hold() } else { None }
+    }
+
+    /// A plug-in solar device of at most 2 kW (§ 3 Nr. 43 EEG 2027 with the 800 VA of
+    /// [`Plant::with_plug_in`]).
+    pub(crate) fn is_plug_in(&self) -> bool {
+        self.plug_in && self.technology.is_solar() && self.capacity.get() <= PLUG_IN_KW
     }
 
     /// The facts this plant's rules will ask for and that are not stated yet, so a form can
@@ -410,8 +571,38 @@ impl Plant {
             Err(Error::MissingFact { fact, .. }) => Some(fact),
             _ => None,
         };
-        let rule = missing(self.negative_price_rule().map(|_| ()));
-        let value = missing(self.applicable_value().map(|_| ()));
-        rule.into_iter().chain(value)
+        let day = self.key_date();
+        // Each rule is probed with the facts it asks first stated, so the ones it asks after
+        // them are listed too: not direct-marketed is the case that needs the smart meter and the
+        // control test.
+        let tariff = Plant { direct_marketing: self.direct_marketing.or(Some(false)), ..*self };
+        let untested = Plant { control_test: self.control_test.or(Some(ControlTest::Pending)), ..*self };
+        // A post-support plant is asked on the first day it is paid the pass-through.
+        let post_support = |plant: &Plant| match self.support_end() {
+            Ok(end) if self.version() != Version::Eeg2027 => {
+                let after = end.into_value().add_days(1).max(EEG2023_FROM);
+                missing(plant.pass_through(after, Price::ZERO, Price::ZERO).map(|_| ()))
+            }
+            _ => None,
+        };
+        // Even when the bid predates commissioning, § 9 requires an operating plant.
+        let capped = self.commissioned.max(CURRENT_51_FROM);
+        let claimed = Plant { tariff_2020: self.tariff_2020.or(Some(true)), ..*self };
+        let wind =
+            Plant { statutory_wind: self.statutory_wind.or(Some(StatutoryWind::Conventional)), ..*self };
+        let facts = [
+            missing(self.negative_price_rule().map(|_| ())),
+            missing(tariff.negative_price_rule().map(|_| ())),
+            missing(self.applicable_value(day).map(|_| ())),
+            (self.technology == Technology::WindOnshore && self.statutory_wind.is_none())
+                .then(|| missing(wind.applicable_value(day).map(|_| ())))
+                .flatten(),
+            missing(self.refinancing_contribution(day, Price::ZERO).map(|_| ())),
+            missing(untested.feed_in_cap(capped).map(|_| ())),
+            missing(tariff.feed_in_cap(capped).map(|_| ())),
+            post_support(self),
+            post_support(&claimed),
+        ];
+        (0..facts.len()).filter_map(move |i| facts[i].filter(|f| !facts[..i].contains(&Some(*f))))
     }
 }

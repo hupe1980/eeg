@@ -1,24 +1,37 @@
-{#- The one page skeleton. Children override the head blocks; nothing else varies.
-    No web fonts and no external requests: the page is complete without the network.
-    The only script adds copy buttons to code blocks; without it nothing is missing. -#}
+{% set de = lang == "de" %}
+{% set home = get_url(path="@/_index.md", lang=lang) %}
+{% set docs = get_section(path="docs/_index.md", lang=lang) %}
+{% set page_url = home %}
+{% set page_title = config.title %}
+{% set page_description = config.description %}
+{% if page %}
+  {% set_global page_title = page.extra.search_title | default(value=page.title) ~ " · eeg" %}
+  {% set_global page_description = page.description %}
+  {% set_global page_url = page.permalink %}
+  {% set_global translations = page.translations %}
+{% elif section %}
+  {% set_global page_title = section.extra.search_title | default(value=section.title) ~ " · eeg" %}
+  {% set_global page_description = section.description %}
+  {% set_global page_url = section.permalink %}
+  {% set_global translations = section.translations %}
+{% endif %}
 <!DOCTYPE html>
-<html lang="{{ config.default_language }}">
+<html lang="{{ lang }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-
-{%- set_global page_title = config.extra.title_long -%}
-{%- set_global page_description = config.description -%}
-{%- set_global page_url = config.base_url ~ "/" -%}
-{%- if page %}{% set_global page_title = page.extra.search_title | default(value=page.title) ~ " · " ~ config.title %}{% set_global page_description = page.description | default(value=config.description) %}{% set_global page_url = page.permalink %}{% endif -%}
-{%- if section and section.path != "/" %}{% set_global page_title = section.title ~ " · " ~ config.title %}{% set_global page_description = section.description | default(value=config.description) %}{% set_global page_url = section.permalink %}{% endif %}
-
 <title>{% block title %}{{ page_title }}{% endblock %}</title>
 <meta name="description" content="{{ page_description }}">
+{% if page or section %}
 <link rel="canonical" href="{{ page_url }}">
+{% for tr in translations %}
+<link rel="alternate" hreflang="{{ tr.lang }}" href="{{ tr.permalink }}">
+{% if tr.lang == "en" %}<link rel="alternate" hreflang="x-default" href="{{ tr.permalink }}">{% endif %}
+{% endfor %}
+{% endif %}
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f9f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101b1a" media="(prefers-color-scheme: dark)">
 <meta name="author" content="{{ config.author }}">
 
 {#- What a shared link shows: most readers see this before they decide to open it. -#}
@@ -27,15 +40,15 @@
 <meta property="og:title" content="{{ page_title }}">
 <meta property="og:description" content="{{ page_description }}">
 <meta property="og:url" content="{{ page_url }}">
-<meta property="og:image" content="{{ get_url(path='og.png') }}">
+<meta property="og:image" content="{% if de %}{{ get_url(path='og-de.png') }}{% else %}{{ get_url(path='og.png') }}{% endif %}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="eeg: what German law pays a renewable plant, in Rust">
-<meta property="og:locale" content="en_US">
+<meta property="og:image:alt" content="{% if de %}EEG-Förderung in Rust berechnen{% else %}German EEG rules in Rust{% endif %}">
+<meta property="og:locale" content="{% if de %}de_DE{% else %}en_GB{% endif %}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ page_title }}">
 <meta name="twitter:description" content="{{ page_description }}">
-<meta name="twitter:image" content="{{ get_url(path='og.png') }}">
+<meta name="twitter:image" content="{% if de %}{{ get_url(path='og-de.png') }}{% else %}{{ get_url(path='og.png') }}{% endif %}">
 
 <link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
 <link rel="sitemap" type="application/xml" href="{{ get_url(path='sitemap.xml') }}">
@@ -47,68 +60,34 @@
 {% block structured_data %}{% endblock %}
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-
-<header class="site">
-  <div class="site-inner">
-    <a class="brand" href="{{ get_url(path='@/_index.md') }}" aria-label="eeg home">
-      <img src="{{ get_url(path='favicon.svg') }}" alt="" width="24" height="24">
-      <span>{{ config.extra.crate_name }}</span>
-    </a>
-    <nav aria-label="Main">
-      <a href="{{ get_url(path='@/docs/_index.md') }}"{% if current_path and "/docs/" in current_path %} aria-current="true"{% endif %}>Docs</a>
-      <a href="{{ config.extra.docs_rs }}">API</a>
-      <a href="{{ config.extra.crates_io }}">crates.io</a>
-      <a href="{{ config.extra.repository }}">GitHub</a>
-    </nav>
+<a class="skip" href="#main">{% if de %}Zum Inhalt{% else %}Skip to content{% endif %}</a>
+<header class="site"><div class="site-inner">
+  <a class="brand" href="{{ home }}"><img src="{{ get_url(path='favicon.svg') }}" alt="" width="34" height="34">eeg</a>
+  <nav aria-label="{% if de %}Hauptmenü{% else %}Main{% endif %}">
+    <a href="{{ docs.permalink }}"{% if page or section and section.path == docs.path %} aria-current="true"{% endif %}>{% if de %}Doku{% else %}Docs{% endif %}</a>
+    <a href="{{ config.extra.docs_rs }}">API</a>
+    <a class="repo" href="{{ config.extra.repository }}">GitHub ↗</a>
+    {% if page or section %}
+    {% for tr in translations %}{% if tr.lang != lang %}
+    <a class="switch" lang="{{ tr.lang }}" hreflang="{{ tr.lang }}" href="{{ tr.permalink }}" aria-label="{% if de %}EN · English{% else %}DE · Deutsch{% endif %}"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="10" cy="10" r="9"/><ellipse cx="10" cy="10" rx="4" ry="9"/><path d="M1 10h18"/></svg>{{ tr.lang | upper }}</a>
+    {% endif %}{% endfor %}
+    {% endif %}
+  </nav>
+</div></header>
+<main id="main">{% block content %}{% endblock %}</main>
+<footer class="site"><div class="site-inner footer-grid">
+  <div><strong>eeg · Rust {{ config.extra.msrv }}+</strong>
+    <p>{% if de %}Unabhängige Software. Keine Rechtsberatung.{% else %}Independent software. No legal advice.{% endif %}<br>{{ config.extra.license }}</p>
   </div>
-</header>
-
-<main id="main">
-{% block content %}{% endblock %}
-</main>
-
-<footer class="site">
-  <div class="site-inner footer-grid">
-    <div>
-      <p class="footer-brand"><strong>{{ config.extra.crate_name }}</strong></p>
-      <p class="muted">The EEG for Rust. {{ config.extra.license }}.<br>Not legal advice. Not affiliated with the Bundesnetzagentur or the TSOs.</p>
-    </div>
-    <nav aria-label="Documentation">
-      <h2>Docs</h2>
-      {% set docs = get_section(path="docs/_index.md") %}
-      {% for p in docs.pages %}<a href="{{ p.permalink }}">{{ p.title }}</a>{% endfor %}
-    </nav>
-    <nav aria-label="Project">
-      <h2>Project</h2>
-      <a href="{{ config.extra.repository }}">Source code</a>
-      <a href="{{ config.extra.docs_rs }}">API reference</a>
-      <a href="{{ config.extra.crates_io }}">crates.io</a>
-      <a href="{{ config.extra.repository }}/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="{{ config.extra.repository }}/blob/main/SECURITY.md">Security</a>
-      <a href="{{ config.extra.repository }}/issues">Report an issue</a>
-    </nav>
-  </div>
-</footer>
-
-<script>
-// Copy buttons for code blocks. Optional: the page is complete without it.
-for (const pre of document.querySelectorAll("pre")) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "copy";
-  button.textContent = "Copy";
-  button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(pre.querySelector("code")?.innerText ?? pre.innerText);
-      button.textContent = "Copied";
-    } catch {
-      button.textContent = "Press Ctrl+C";
-    }
-    setTimeout(() => (button.textContent = "Copy"), 1500);
-  });
-  pre.append(button);
-}
-</script>
-</body>
-</html>
+  <nav aria-label="{% if de %}Weitere Themen{% else %}Related pages{% endif %}"><h2>{{ docs.title }}</h2>
+    {% for p in docs.pages %}{% if p.weight in [20, 45, 48, 60] %}<a href="{{ p.permalink }}">{{ p.title }}</a>{% endif %}{% endfor %}
+  </nav>
+  <nav aria-label="Rust"><h2>Rust</h2>
+    <a href="{{ config.extra.repository }}">GitHub</a>
+    <a href="{{ config.extra.docs_rs }}">docs.rs</a>
+    <a href="{{ config.extra.crates_io }}">crates.io</a>
+    <a href="{{ config.extra.repository }}/blob/main/SECURITY.md">{% if de %}Sicherheit{% else %}Security{% endif %}</a>
+  </nav>
+</div></footer>
+<script defer src="{{ get_url(path='site.js') }}"></script>
+</body></html>

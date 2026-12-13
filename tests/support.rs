@@ -64,9 +64,12 @@ fn periods_set_elsewhere_are_refused() {
     refused(awarded(Technology::Biomass(Fuel::Biogas), d(2025, 6, 1), d(2025, 4, 1), d(2025, 6, 1)));
     refused(awarded(Technology::WindOffshore, d(2025, 6, 1), d(2021, 9, 1), d(2021, 10, 1)));
     refused(awarded(Technology::Solar(Solar::Other), d(2016, 6, 1), d(2015, 8, 1), d(2015, 9, 1)));
-    refused(rooftop(dec!(9.8), d(2014, 7, 31)));
-    let future = rooftop(dec!(9.8), d(2027, 1, 1)).support_end();
-    assert_eq!(future, Err(Error::NoData { subject: Subject::Law, date: d(2027, 1, 1) }));
+    let wind_2027 = Plant::new(Technology::WindOnshore, Kilowatt::new(dec!(5600)).unwrap(), d(2028, 6, 1))
+        .with_tender(Tender::awarded(d(2027, 2, 1), d(2027, 4, 1), Price::ct_per_kwh(dec!(7))));
+    assert_eq!(
+        wind_2027.support_end(),
+        Err(Error::NoData { subject: Subject::SupportPeriod, date: d(2028, 6, 1) })
+    );
 }
 
 /// "im Jahr der Inbetriebnahme und in den darauffolgenden 19 Kalenderjahren"

@@ -108,7 +108,11 @@ fn missing_smart_meter_is_named() {
     let Error::MissingFact { fact, basis } = err else { panic!("{err:?}") };
     assert_eq!(fact, Fact::SmartMeter);
     assert_eq!(basis.to_string(), "§ 51 Abs. 2 Nr. 1 EEG 2023");
-    assert_eq!(plant.missing_facts().collect::<Vec<_>>(), [Fact::SmartMeter]);
+    // § 9 EEG 2023 asks the sale form and the control test too.
+    assert_eq!(
+        plant.missing_facts().collect::<Vec<_>>(),
+        [Fact::SmartMeter, Fact::DirectMarketing, Fact::ControlTest]
+    );
     // A 2018 plant of the same size is never asked.
     assert_eq!(
         rooftop(dec!(80), d(2018, 6, 1)).with_value(Price::ct_per_kwh(dec!(11))).missing_facts().count(),
@@ -272,7 +276,7 @@ fn a_2022_bid_commissioned_2024_stays_in_its_law() {
     let tender = Tender::awarded(d(2022, 6, 1), d(2022, 8, 1), Price::ct_per_kwh(dec!(5.5)));
     let plant = rooftop(dec!(900), d(2024, 3, 1)).with_tender(tender);
     assert_eq!(plant.negative_price_rule().unwrap().regime(), Regime::FourHours);
-    assert_eq!(plant.version().unwrap(), eeg::Version::Eeg2021);
+    assert_eq!(plant.version(), eeg::Version::Eeg2021);
 }
 
 #[test]
@@ -461,7 +465,10 @@ fn edges_found_in_review() {
     // The group includes the plant itself: a smaller grouped capacity changes nothing.
     let big = Plant::solar(Solar::Other, Kilowatt::new(dec!(5000)).unwrap(), d(2026, 8, 15))
         .with_threshold_capacity(Kilowatt::new(dec!(10)).unwrap());
-    assert!(matches!(big.applicable_value(), Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })));
+    assert!(matches!(
+        big.applicable_value(billed()),
+        Err(Error::MissingFact { fact: Fact::ApplicableValue, .. })
+    ));
 }
 
 fn kw(v: Decimal) -> Kilowatt {
@@ -474,6 +481,7 @@ fn facts(technology: Technology, capacity: Decimal, smart_meter: Option<SmartMet
         capacity: kw(capacity),
         grouped_capacity: kw(capacity),
         smart_meter,
+        direct_marketing: Some(false),
         pilot_wind: false,
         demonstration: false,
     }
@@ -587,12 +595,12 @@ fn a_tendered_plant_without_award_asks_for_it() {
     let award = |r: Result<_, Error>| matches!(r, Err(Error::MissingFact { fact: Fact::Award, .. }));
     let solar =
         Plant::solar(Solar::Other, kw(dec!(750)), d(2025, 4, 1)).with_tender(Tender::bid(d(2024, 6, 1)));
-    assert!(award(solar.applicable_value().map(|_| ())));
+    assert!(award(solar.applicable_value(billed()).map(|_| ())));
     assert!(award(solar.market_value_basis().map(|_| ())));
     assert!(solar.support_end().is_ok());
     assert_eq!(solar.missing_facts().collect::<Vec<_>>(), [Fact::Award]);
     // A stated value needs no award.
-    assert!(solar.with_value(Price::ct_per_kwh(dec!(5))).applicable_value().is_ok());
+    assert!(solar.with_value(Price::ct_per_kwh(dec!(5))).applicable_value(billed()).is_ok());
     let wind = Plant::new(Technology::WindOnshore, kw(dec!(4200)), d(2024, 6, 1))
         .with_tender(Tender::bid(d(2023, 5, 1)));
     assert!(award(wind.support_end().map(|_| ())));
@@ -600,4 +608,9 @@ fn a_tendered_plant_without_award_asks_for_it() {
     let older =
         Plant::solar(Solar::Other, kw(dec!(750)), d(2022, 6, 1)).with_tender(Tender::bid(d(2022, 3, 1)));
     assert!(older.market_value_basis().is_ok());
+}
+
+/// The day billed: no value before 2027 changes with it.
+fn billed() -> Date {
+    Date::ymd(2026, 12, 31).unwrap()
 }

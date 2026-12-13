@@ -21,14 +21,19 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+SCOREBOARD = ROOT / "site/content/docs/scoreboard.md"
 BERLIN = ZoneInfo("Europe/Berlin")
 # The day before the first table, so that a run across its first midnight is seen.
 FIRST_PRICE_DAY = date(2024, 12, 31)
@@ -64,7 +69,11 @@ TABLE_HEAD = (
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; fixture refresh)"})
     with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
+        # A weekly series or a TSO table must fit comfortably in this bound.
+        limit = 16 * 1024 * 1024
+        data = response.read(limit + 1)
+        stop_if(len(data) > limit, "unexpectedly large publication")
+        return data
 
 
 def stop_if(condition, message):
@@ -79,32 +88,69 @@ def day_slots(day, minutes):
     return range(int(start.timestamp()), int(end.timestamp()), minutes * 60)
 
 
+def price_text(value):
+    # Decimal.normalize() rounds long prices to the current context precision.
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text if value else "0"
+
+
 def prices():
     weeks = json.loads(fetch(SMARD + "index_quarterhour.json"))["timestamps"]
     first = day_slots(FIRST_PRICE_DAY, 15)[0]
     by_slot = {}
+    seen = set()
     for week in weeks:
         if week // 1000 + 8 * 86_400 < first:
             continue
         # Exact decimals: a float would already have lost digits.
         data = json.loads(fetch(f"{SMARD}4169_DE-LU_quarterhour_{week}.json"), parse_float=Decimal)
         for ms, value in data["series"]:
+            stop_if(type(ms) is not int, "invalid SMARD timestamp")
+            instant = datetime.fromtimestamp(ms // 1000, BERLIN)
+            stop_if(ms % 900000 or ms in seen, f"misaligned or duplicate price at {instant}")
+            seen.add(ms)
             if value is not None:
-                stop_if(not isinstance(value, (int, Decimal)), f"price {value!r} is not a number")
-                by_slot[ms // 1000] = Decimal(value)
-    rows, missing, partial, day = {}, [], [], FIRST_PRICE_DAY
-    while (slots := day_slots(day, 15))[0] <= max(by_slot):
+                stop_if(type(value) not in (int, Decimal), f"invalid price at {instant}")
+                price = Decimal(value)
+                # Converting EUR/MWh to ct/kWh needs one additional decimal place.
+                stop_if(price.adjusted() > 28 or price.as_tuple().exponent < -27, f"invalid price at {instant}")
+                by_slot[ms // 1000] = price
+    stop_if(not by_slot, "no prices")
+    stop_if(max(by_slot) >= day_slots(datetime.now(BERLIN).date() + timedelta(days=2), 15)[0],
+            "day-ahead prices beyond tomorrow")
+    rows, missing, day = {}, [], FIRST_PRICE_DAY
+    last = max(by_slot)
+    while (slots := day_slots(day, 15))[0] <= last:
         known = [by_slot[s] for s in slots if s in by_slot]
         if len(known) == len(slots):
-            rows[day] = ";".join("0" if v == 0 else f"{v.normalize():f}" for v in known)
+            rows[day] = ";".join(map(price_text, known))
+        elif known:
+            # Only the day still being published may be incomplete.
+            stop_if(day < datetime.now(BERLIN).date() or slots[-1] < last, f"incomplete prices on {day}")
         else:
-            (partial if known else missing).append(day)
+            missing.append(day)
         day += timedelta(days=1)
-    # The day being published now may be incomplete; SMARD lacks others as a whole (2026-11-21).
-    # The replay splits the series there and the scoreboard counts what it cannot compare.
-    stop_if(partial and partial[0] < max(rows), f"prices are incomplete on {partial[:1]}")
     print("prices.csv: days without any price at the source:", *(missing or ["none"]))
     return rows
+
+
+def flags(day, minutes, cells):
+    """The repeated Berlin hour is a pair per clock label, read one whole hour at a time."""
+    per_hour = 60 // minutes
+    extra = len(day_slots(day, minutes)) - 24 * per_hour
+    start, end = 2 * per_hour, 3 * per_hour
+    stop_if(len(cells) != 24 * per_hour, f"{day}: unexpected column count")
+    words, second = [], []
+    for i, cell in enumerate(cells):
+        pair = [w.strip() for w in cell.split(",")] if cell.strip() else []
+        count = 1 + extra // per_hour if start <= i < end else 1
+        stop_if(len(pair) != count or set(pair) - {"Ja", "Nein"}, f"{day}: invalid column {i + 1}")
+        words.extend(pair[:1])
+        second.extend(pair[1:])
+    words[end:end] = second
+    return "".join("N" if w == "Nein" else "J" for w in words)
 
 
 def table(name):
@@ -123,53 +169,91 @@ def table(name):
     encoded = base64.b64encode(json.dumps(request).encode()).decode()
     text = fetch(TSO + urllib.parse.quote(encoded, safe="")).decode("utf-8-sig")
     lines = csv.reader(io.StringIO(text), delimiter=";")
-    stop_if(next(lines, [""])[0] != "Datum", f"{name}: not the table expected")
+    labels = [f"{i // 60:02}" if minutes == 60 else f"{i // 60:02}:{i % 60:02}"
+              for i in range(0, 1441, minutes)]
+    header = ["Datum", *(f"{a} - {b} Uhr" for a, b in zip(labels, labels[1:]))]
+    stop_if(next(lines, []) != header, f"{name}: unexpected or reordered columns")
     rows, previous = {}, None
     for line in filter(None, lines):
         day = datetime.strptime(line[0], "%d.%m.%Y").date()
         stop_if(previous and day != previous + timedelta(days=1), f"{name}: no row between {previous} and {day}")
-        # The repeated hour in October shares a cell ("Ja, Ja"); the skipped one in March is empty.
-        words = [w.strip() for cell in line[1:] if cell.strip() for w in cell.split(",")]
-        unknown = set(words) - {"Ja", "Nein"}
-        stop_if(unknown, f"{name}, {day}: unknown words {unknown}")
-        stop_if(len(words) != len(day_slots(day, minutes)), f"{name}, {day}: {len(words)} slots")
-        rows[day] = "".join("N" if w == "Nein" else "J" for w in words)
+        rows[day] = flags(day, minutes, line[1:])
         previous = day
     stop_if(not rows, f"{name}: no days")
     return {day: row for day, row in rows.items() if day >= FIRST_DAY.get(name, day)}
 
 
-def compare(file, new):
-    """No published day may disappear; changed ones are named."""
-    with open(os.path.join(HERE, file), encoding="utf-8") as f:
-        old = dict(line.rstrip("\n").split(";", 1) for line in f if not line.startswith("#"))
-    old = {date.fromisoformat(day): row for day, row in old.items()}
-    lost = sorted(set(old) - set(new))
-    stop_if(lost, f"{file}: {len(lost)} days lost, first {lost[0] if lost else ''}")
-    changed = [str(day) for day in old if old[day] != new[day]]
-    if not new:
-        print(f"{file}: no days that apply")
-        return
-    print(f"{file}: {min(new)} to {max(new)}, {len(new) - len(old)} days added, {len(changed)} changed", *changed[:10])
+def read(file):
+    rows = {}
+    for line in (HERE / file).read_text(encoding="utf-8").splitlines():
+        if not line.startswith("#"):
+            key, row = line.split(";", 1)
+            day = date.fromisoformat(key)
+            stop_if(day in rows, f"{file}: duplicate date {day}")
+            rows[day] = row
+    return rows
+
+
+def compare(file, old, new):
+    """Report every changed observation, including a repair that leaves totals unchanged."""
+    lost = sorted(old.keys() - new.keys())
+    stop_if(lost, f"{file}: days lost " + " ".join(map(str, lost)))
+    added = sorted(new.keys() - old.keys())
+    changed = sorted(d for d in old if old[d] != new[d])
+    for label, days in [("added", added), ("changed", changed)]:
+        if days:
+            print(f"{file}: {label}", *days)
+    return bool(added or changed)
+
+
+def relevant_prices(old, new, last):
+    # The longest threshold is six hours, so one whole Berlin day supplies right context.
+    end = last + timedelta(days=1)
+    return {d: row if d <= end else old[d] for d, row in new.items() if d <= end or d in old}
+
+
+def stage(texts):
+    """Replay a private candidate. Failed downloads and mismatches leave the accepted files alone."""
+    with tempfile.TemporaryDirectory(dir=HERE) as tmp:
+        candidate = Path(tmp)
+        for file, text in texts.items():
+            (candidate / file).write_text(text, encoding="utf-8")
+        subprocess.run(
+            ["cargo", "test", "--locked", "--all-features", "--test", "tso_replay"],
+            cwd=ROOT, check=True, env={**os.environ, "EEG_REPLAY_DIR": tmp, "EEG_BLESS": "1"},
+        )
+        # Include both editions even when a price changed without changing a single count.
+        for label, page in [("Accepted", SCOREBOARD), ("Proposed", candidate / "scoreboard.md")]:
+            summary = page.read_text(encoding="utf-8").split("## By version\n", 1)[1].split("\n## ", 1)[0]
+            print(label, summary.rstrip())
+        for file in texts:
+            os.replace(candidate / file, HERE / file)
+        os.replace(candidate / "scoreboard.md", SCOREBOARD)
 
 
 def main():
-    files = {"prices.csv": (PRICES_HEAD, prices())}
-    files |= {f"nt_{name}.txt": (TABLE_HEAD, table(name)) for name in TABLES}
-    for file, (_, rows) in files.items():
-        compare(file, rows)
-    texts = {f: head + "".join(f"{d};{rows[d]}\n" for d in sorted(rows)) for f, (head, rows) in files.items()}
-    with open(os.path.join(HERE, "NOTICE"), encoding="utf-8") as f:
-        # Only the sections of the files written here; other fixtures keep their own dates.
-        ours, marker, rest = f.read().partition("refresh.py downloads and rebuilds these.")
+    fetched = prices()
+    tables = {f"nt_{name}.txt": table(name) for name in TABLES}
+    last = max(day for rows in tables.values() for day in rows)
+    old = read("prices.csv")
+    selected = relevant_prices(old, fetched, last)
+    changed = compare("prices.csv", old, selected)
+    for file, rows in tables.items():
+        changed |= compare(file, read(file), rows)
+    if not changed:
+        print("No changes to published comparisons or their context.")
+        return
+    texts = {}
+    for file, rows in {"prices.csv": selected, **tables}.items():
+        head = PRICES_HEAD if file == "prices.csv" else TABLE_HEAD
+        texts[file] = head + "".join(f"{d};{rows[d]}\n" for d in sorted(rows))
+    # Only the sections of the files written here. Other fixtures keep their own dates.
+    notice = (HERE / "NOTICE").read_text(encoding="utf-8")
+    ours, marker, rest = notice.partition("refresh.py downloads and rebuilds these.")
     ours, count = re.subn(r"retrieved \d{4}-\d\d-\d\d", f"retrieved {date.today()}", ours)
     stop_if(not marker or count != 2, "NOTICE must name two retrieval dates before 'refresh.py downloads'")
     texts["NOTICE"] = ours + marker + rest
-    for file, text in texts.items():
-        with open(os.path.join(HERE, file + ".new"), "w", encoding="utf-8") as f:
-            f.write(text)
-    for file in texts:
-        os.replace(os.path.join(HERE, file + ".new"), os.path.join(HERE, file))
+    stage(texts)
 
 
 if __name__ == "__main__":

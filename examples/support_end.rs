@@ -17,12 +17,12 @@ fn main() -> Result<(), Error> {
             .with_tender(award);
 
     // An award is for the reference site: without this site's quality there is no value.
-    println!("value:     {}", turbine.applicable_value().unwrap_err());
+    println!("value:     {}", turbine.applicable_value(turbine.commissioned()).unwrap_err());
     for fact in turbine.missing_facts() {
         println!("to ask:    {fact}");
     }
     let turbine = turbine.with_site_quality(SiteQuality::percent(Decimal::from(75), Region::Other)?);
-    println!("value:     {}", turbine.applicable_value()?);
+    println!("value:     {}", turbine.applicable_value(turbine.commissioned())?);
 
     // Commissioned more than 30 months after the award, so the 20 years already run.
     let regular = turbine.support_end()?;

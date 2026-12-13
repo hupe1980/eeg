@@ -26,8 +26,12 @@ pub(crate) const EEG2023_FROM: Date = Date::new(2023, 1, 1);
 pub(crate) const CURRENT_51_FROM: Date = Date::new(2025, 2, 25);
 /// § 51b for tendered biogas with a Gebotstermin from here (§ 100 Abs. 37 S. 2 EEG 2023).
 pub(crate) const BIOGAS_51B_BIDS_FROM: Date = Date::new(2025, 2, 24);
-/// Nothing is promulgated for commissioning from here; EU approval SA.102084 ends 31.12.2026.
-pub(crate) const NO_LAW_FROM: Date = Date::new(2027, 1, 1);
+/// EEG 2027 applies from this commissioning or bid date (Art. 9, § 100 Abs. 1 EEG 2027): the
+/// Bundestag's text of 10.12.2026, BT-Drs. 21/9691 (Beschlüsse des 9. Ausschusses).
+pub(crate) const EEG2027_FROM: Date = Date::new(2027, 1, 1);
+/// The day the EU Commission's state-aid approval of EEG 2027 was announced in the Bundesanzeiger
+/// (§ 104 Abs. 2 EEG 2027). None announced: every EEG 2027 payment is held (§ 104 Abs. 1).
+pub(crate) const EEG2027_APPROVAL: Option<Date> = None;
 /// § 48 Abs. 2 is applied as in force on 15.05.2024 from here: Solarpaket I's version is held
 /// by § 101 Abs. 1 until EU approval, which is not recorded.
 pub(crate) const SOLARPAKET_FROM: Date = Date::new(2024, 5, 16);
@@ -93,7 +97,10 @@ pub(crate) const P23_100_46: Provision = p(Law::Eeg2023, "§ 100 Abs. 46");
 pub(crate) const P23_100_47: Provision = p(Law::Eeg2023, "§ 100 Abs. 47");
 const P23_101_1: Provision = p(Law::Eeg2023, "§ 101 Abs. 1");
 const P23_48_1: Provision = p(Law::Eeg2023, "§ 48 Abs. 1");
-const P23_48_1_F24: Provision = Provision::as_of(Law::Eeg2023, "§ 48 Abs. 1", F_2024_05_15);
+/// Garden plants (Solarpaket I, from 16.05.2024); not held by § 101 Abs. 1.
+const P23_48_1_NR1A: Provision = p(Law::Eeg2023, "§ 48 Abs. 1 S. 1 Nr. 1a");
+/// Until the ordinance under § 95 Nr. 3 (none issued), the house need not be unsuitable.
+const P23_100_21: Provision = p(Law::Eeg2023, "§ 100 Abs. 21");
 const P23_48_2: Provision = p(Law::Eeg2023, "§ 48 Abs. 2");
 const P23_48_2_F24: Provision = Provision::as_of(Law::Eeg2023, "§ 48 Abs. 2", F_2024_05_15);
 const P23_48_2A: Provision = p(Law::Eeg2023, "§ 48 Abs. 2a");
@@ -125,17 +132,21 @@ pub(crate) const fn feed_in_deduction(law: Law) -> Provision {
 }
 pub(crate) const fn degression(law: Law) -> Provision {
     match law {
-        Law::Eeg2014 => p(law, "§ 31"),
+        // The laws before 2014 are cited for the support period only.
+        Law::Eeg2000 | Law::Eeg2004 | Law::Eeg2009 | Law::Eeg2012 | Law::Eeg2014 => p(law, "§ 31"),
         Law::Eeg2017 | Law::Eeg2021 => p(law, "§ 49"),
         Law::Eeg2023 => p(law, "§ 49 Abs. 1"),
+        Law::Eeg2027 => p(law, "§ 49 S. 1"),
     }
 }
 /// The value of a plant across size bands.
 pub(crate) const fn blending(law: Law) -> Provision {
     match law {
-        Law::Eeg2014 => p(law, "§ 23 Abs. 2 Nr. 1"),
+        Law::Eeg2000 | Law::Eeg2004 | Law::Eeg2009 | Law::Eeg2012 | Law::Eeg2014 => {
+            p(law, "§ 23 Abs. 2 Nr. 1")
+        }
         Law::Eeg2021 => p(law, "§ 23d"),
-        Law::Eeg2017 | Law::Eeg2023 => p(law, "§ 23c"),
+        Law::Eeg2017 | Law::Eeg2023 | Law::Eeg2027 => p(law, "§ 23c"),
     }
 }
 /// Plants that count as one.
@@ -176,7 +187,7 @@ const fn ct(units: u64, scale: u32) -> Decimal {
     Decimal::from_parts(units as u32, (units >> 32) as u32, 0, false, scale)
 }
 
-/// Up to so many kW, so many ct/kWh, on this date: every later degression applies to it.
+/// Base rate in ct/kWh up to the capacity threshold, before subsequent degression.
 pub(crate) type Band = (u32, Decimal, Date);
 
 /// A statutory value by size.
@@ -247,6 +258,10 @@ const EEG2023_FULL: &[Band] =
     &[FULL_10, FULL_100, (400, ct(940, 2), EEG2023_FROM), (1000, ct(810, 2), EEG2023_FROM)];
 const EEG2023_OTHER: &[Band] = &[(1000, ct(700, 2), EEG2023_FROM)];
 
+/// Garden plants (§ 48 Abs. 1 S. 1 Nr. 1a, from 16.05.2024): the § 48 Abs. 1 value, at most 20 kW.
+pub(crate) static GARDEN: Rate =
+    rate(&[P23_48_1_NR1A, P23_100_21], &[(20, ct(700, 2), EEG2023_FROM)], P23_48_1_NR1A);
+
 /// Ascending by date; the last period that has begun at commissioning applies.
 pub(crate) static SOLAR: &[SolarPeriod] = &[
     SolarPeriod {
@@ -294,7 +309,8 @@ pub(crate) static SOLAR: &[SolarPeriod] = &[
         from: SOLARPAKET_FROM,
         building: rate(&[P23_48_2_F24, P23_101_1], EEG2023_BUILDING, P23_22_3),
         full_feed_in: rate(&[P23_48_2_F24, P23_101_1, P23_48_2A], EEG2023_FULL, P23_22_3),
-        other: rate(&[P23_48_1_F24, P23_101_1], EEG2023_OTHER, P23_22_3),
+        // § 101 Abs. 1 holds § 48 Abs. 1b, 2 and 4 S. 2 of Solarpaket I, not Abs. 1.
+        other: rate(&[P23_48_1], EEG2023_OTHER, P23_22_3),
     },
 ];
 
@@ -385,41 +401,65 @@ pub(crate) const FEED_IN_MAX_KW: Decimal = ct(100, 0);
 /// § 37 Abs. 2 EEG 2014: the feed-in tariff for plants commissioned before 2016.
 pub(crate) const FEED_IN_MAX_KW_2015: Decimal = ct(500, 0);
 
+// ---- onshore wind, § 46 EEG 2023 -----------------------------------------------------------
+pub(crate) const P23_46_1: Provision = p(Law::Eeg2023, "§ 46 Abs. 1");
+pub(crate) const P23_46_2: Provision = p(Law::Eeg2023, "§ 46 Abs. 2");
+pub(crate) const SMALL_WIND_KW: Decimal = ct(50, 0); // § 46 Abs. 3
+
+/// BNetzA, EEG-Förderung und -Fördersätze, Windenergieanlagen an Land. Each commissioning
+/// year takes the mean of round maxima two years earlier. § 100 Abs. 35 concerns 2024 only.
+pub(crate) fn statutory_wind_reference(commissioning_year: i32) -> Option<crate::WindReference> {
+    let (auction_year, rate, source) = match commissioning_year {
+        2025 => (
+            2023,
+            ct(735, 2),
+            "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/Archiv_VergSaetze/start.html",
+        ),
+        2026 => (
+            2024,
+            ct(732, 2),
+            "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.html",
+        ),
+        _ => return None,
+    };
+    Some(crate::WindReference { auction_year, value: crate::Price::ct_per_kwh(rate), source })
+}
+
 // ---- onshore wind, § 36h Abs. 1 -------------------------------------------------------------
 
-/// Gütefaktor in percent, Korrekturfaktor. EEG 2023; the first point only in the Südregion.
-const WIND_CORRECTION_2023: &[(u32, Decimal)] = &[
-    (50, ct(155, 2)),
-    (60, ct(142, 2)),
-    (70, ct(129, 2)),
-    (80, ct(116, 2)),
-    (90, ct(107, 2)),
-    (100, ct(100, 2)),
-    (110, ct(94, 2)),
-    (120, ct(89, 2)),
-    (130, ct(85, 2)),
-    (140, ct(81, 2)),
-    (150, ct(79, 2)),
+/// Gütefaktor in percent, Korrekturfaktor in hundredths. EEG 2023; the first point only in the Südregion.
+const WIND_CORRECTION_2023: &[(u32, u32)] = &[
+    (50, 155),
+    (60, 142),
+    (70, 129),
+    (80, 116),
+    (90, 107),
+    (100, 100),
+    (110, 94),
+    (120, 89),
+    (130, 85),
+    (140, 81),
+    (150, 79),
 ];
 
 /// EEG 2021; without its first point, EEG 2017.
-const WIND_CORRECTION_2021: &[(u32, Decimal)] = &[
-    (60, ct(135, 2)),
-    (70, ct(129, 2)),
-    (80, ct(116, 2)),
-    (90, ct(107, 2)),
-    (100, ct(100, 2)),
-    (110, ct(94, 2)),
-    (120, ct(89, 2)),
-    (130, ct(85, 2)),
-    (140, ct(81, 2)),
-    (150, ct(79, 2)),
+const WIND_CORRECTION_2021: &[(u32, u32)] = &[
+    (60, 135),
+    (70, 129),
+    (80, 116),
+    (90, 107),
+    (100, 100),
+    (110, 94),
+    (120, 89),
+    (130, 85),
+    (140, 81),
+    (150, 79),
 ];
 
 /// The Stützwerte of a law, ascending; none before tenders began with EEG 2017.
-pub(crate) fn wind_correction(law: Law, region: Region) -> Option<&'static [(u32, Decimal)]> {
+pub(crate) fn wind_correction(law: Law, region: Region) -> Option<&'static [(u32, u32)]> {
     match (law, region) {
-        (Law::Eeg2014, _) => None,
+        (Law::Eeg2000 | Law::Eeg2004 | Law::Eeg2009 | Law::Eeg2012 | Law::Eeg2014 | Law::Eeg2027, _) => None,
         (Law::Eeg2017, _) => Some(&WIND_CORRECTION_2021[1..]),
         (Law::Eeg2021, _) => Some(WIND_CORRECTION_2021),
         (Law::Eeg2023, Region::South) => Some(WIND_CORRECTION_2023),
@@ -439,6 +479,271 @@ pub(crate) const WIND_START_MONTHS: i32 = 30;
 /// § 51a Abs. 2 S. 3: Volllastviertelstunden per month, January to December.
 pub(crate) const FULL_LOAD_QUARTER_HOURS: [u32; 12] =
     [87, 189, 340, 442, 490, 508, 498, 453, 371, 231, 118, 73];
+
+// ---- EEG 2027 payments (BT-Drs. 21/9691, Beschlüsse des 9. Ausschusses) -------------------
+
+pub(crate) const P27_20_1_S3: Provision = p27("§ 20 Abs. 1 S. 3");
+pub(crate) const P27_21_1: Provision = p27("§ 21 Abs. 1");
+pub(crate) const P27_21_1_NR1: Provision = p27("§ 21 Abs. 1 S. 1 Nr. 1");
+pub(crate) const P27_21_1_NR3: Provision = p27("§ 21 Abs. 1 S. 1 Nr. 3");
+pub(crate) const P27_21_1_S2: Provision = p27("§ 21 Abs. 1 S. 2");
+pub(crate) const P27_21B_6: Provision = p27("§ 21b Abs. 6");
+pub(crate) const P27_21D_1: Provision = p27("§ 21d Abs. 1");
+pub(crate) const P27_21D_2: Provision = p27("§ 21d Abs. 2");
+pub(crate) const P27_21E_1: Provision = p27("§ 21e Abs. 1");
+pub(crate) const P27_22_3: Provision = p27("§ 22 Abs. 3");
+/// The support period before EEG 2014: 20 calendar years after the commissioning year; plants
+/// commissioned before 2000-04-01 count as commissioned in 2000. Not for hydro, whose periods
+/// differ (§ 9 Abs. 1 EEG 2000, § 12 Abs. 3 EEG 2004, § 21 Abs. 2 EEG 2009).
+pub(crate) fn early_support(commissioned: Date) -> (i32, Provision) {
+    let year = if commissioned.year() < 2000 { 2000 } else { commissioned.year() };
+    let cite = if commissioned < Date::new(2004, 8, 1) {
+        Provision::of(Law::Eeg2000, "§ 9 Abs. 1")
+    } else if commissioned.year() < 2009 {
+        Provision::of(Law::Eeg2004, "§ 12 Abs. 3")
+    } else if commissioned.year() < 2012 {
+        Provision::of(Law::Eeg2009, "§ 21 Abs. 2")
+    } else {
+        Provision::of(Law::Eeg2012, "§ 21 Abs. 2")
+    };
+    (year + SUPPORT_YEARS, cite)
+}
+pub(crate) const P27_3_3A: Provision = p27("§ 3 Nr. 3a");
+pub(crate) const P27_25_2: Provision = p27("§ 25 Abs. 2");
+pub(crate) const P27_100_5: Provision = p27("§ 100 Abs. 5");
+pub(crate) const P27_21_1_NR3C: Provision = p27("§ 21 Abs. 1 S. 1 Nr. 3 lit. c");
+/// Post-support plants under EEG 2023 (§ 100 Abs. 7): the same pass-through, law in force.
+pub(crate) const P23_3_3A: Provision = p(Law::Eeg2023, "§ 3 Nr. 3a");
+pub(crate) const P23_100_7: Provision = p(Law::Eeg2023, "§ 100 Abs. 7");
+pub(crate) const P23_21_1_NR4: Provision = p(Law::Eeg2023, "§ 21 Abs. 1 S. 1 Nr. 4");
+pub(crate) const P23_23B: Provision = p(Law::Eeg2023, "§ 23b");
+pub(crate) const P23_53_4: Provision = p(Law::Eeg2023, "§ 53 Abs. 4");
+pub(crate) const P23_25_2: Provision = p(Law::Eeg2023, "§ 25 Abs. 2");
+/// § 3 Nr. 3a: post-support plants are commissioned before this day, up to 100 kW, not onshore
+/// wind.
+pub(crate) const POST_SUPPORT_BEFORE: Date = Date::new(2021, 1, 1);
+pub(crate) const POST_SUPPORT_MAX_KW: Decimal = ct(100, 0);
+/// § 25 Abs. 2 EEG 2027: their pass-through is paid until this day.
+pub(crate) const POST_SUPPORT_UNTIL: Date = Date::new(2032, 12, 31);
+/// § 21e Abs. 1 S. 2: the waiver can be notified until the end of the ninth calendar year after
+/// commissioning.
+pub(crate) const WAIVER_YEARS: i32 = 9;
+pub(crate) const P27_23B: Provision = p27("§ 23b");
+pub(crate) const P27_48_1: Provision = p27("§ 48 Abs. 1");
+pub(crate) const P27_48_1_NR1A: Provision = p27("§ 48 Abs. 1 S. 1 Nr. 1a");
+/// Until the ordinance under § 95 Nr. 3 (none issued), the house need not be unsuitable.
+pub(crate) const P27_48_1_S4: Provision = p27("§ 48 Abs. 1 S. 4");
+/// The full-feed-in bonus of EEG 2023, neither amended nor repealed by EEG 2027.
+pub(crate) const P27_48_2A: Provision = p27("§ 48 Abs. 2a");
+pub(crate) const P27_53_1: Provision = p27("§ 53 Abs. 1");
+pub(crate) const P27_53_3: Provision = p27("§ 53 Abs. 3");
+pub(crate) const P27_ANLAGE1_2: Provision = p27("Anlage 1 Nr. 2");
+pub(crate) const P27_ANLAGE1_3: Provision = p27("Anlage 1 Nr. 3");
+pub(crate) const P27_ANLAGE1_4_1: Provision = p27("Anlage 1 Nr. 4.1");
+pub(crate) const P27_ANLAGE1_4_2: Provision = p27("Anlage 1 Nr. 4.2");
+pub(crate) const P27_51_1_NR1: Provision = p27("§ 51 Abs. 1 Nr. 1");
+pub(crate) const P27_51_2_NR1: Provision = p27("§ 51 Abs. 2 S. 1 Nr. 1");
+pub(crate) const P27_51_2_NR2: Provision = p27("§ 51 Abs. 2 S. 1 Nr. 2");
+pub(crate) const P27_51A_1: Provision = p27("§ 51a Abs. 1");
+pub(crate) const P27_51A_2: Provision = p27("§ 51a Abs. 2");
+pub(crate) const P27_51B: Provision = p27("§ 51b");
+pub(crate) const P27_104_1: Provision = p27("§ 104 Abs. 1");
+
+/// What holds an EEG 2027 payment back: § 104 Abs. 1 until the approval is announced.
+pub(crate) const fn eeg2027_hold() -> Option<Provision> {
+    match EEG2027_APPROVAL {
+        None => Some(P27_104_1),
+        Some(_) => None,
+    }
+}
+
+/// § 48 Abs. 1: the value of solar outside Abs. 2 and of garden plants, up to 1 MW (§ 22 Abs. 3).
+pub(crate) const VALUE_2027: Decimal = ct(620, 2);
+pub(crate) const STATUTORY_MAX_KW_2027: Decimal = ct(1000, 0);
+pub(crate) const GARDEN_MAX_KW_2027: Decimal = ct(20, 0);
+/// § 48 Abs. 2, § 21 Abs. 1 S. 1 Nr. 1 and 3: "weniger als 20 Kilowatt"; Nr. 3 lit. b up to "weniger
+/// als 50 Kilowatt".
+pub(crate) const SMALL_KW_2027: Decimal = ct(20, 0);
+pub(crate) const PASS_THROUGH_MAX_KW: Decimal = ct(50, 0);
+/// § 21 Abs. 1 S. 1 Nr. 1: the tariff for plants commissioned before this day; Nr. 3 lit. a the
+/// pass-through from it.
+pub(crate) const TARIFF_UNTIL: Date = Date::new(2031, 1, 1);
+/// § 21b Abs. 6: first assigned to the market premium up to and including this day.
+pub(crate) const ONE_WAY_UNTIL: Date = Date::new(2028, 12, 31);
+/// § 23b: the pass-through is the annual market value, at most 10 ct/kWh.
+pub(crate) const PASS_THROUGH_CAP: Decimal = ct(10, 0);
+/// § 21d Abs. 1: the refinancing contribution from 200 kW.
+pub(crate) const CONTRIBUTION_MIN_KW: Decimal = ct(200, 0);
+/// Anlage 1 Nr. 4.2: the Mindesterlös.
+pub(crate) const MIN_REVENUE_OFFSHORE: Decimal = ct(15, 1);
+pub(crate) const MIN_REVENUE_SOLAR: Decimal = ct(5, 1);
+pub(crate) const MIN_REVENUE_OTHER: Decimal = ct(1, 0);
+/// § 51 Abs. 1 Nr. 2: bids and statutory commissioning after 2029-12-31 also by the intraday
+/// reference price, which the ordinance under § 88e defines; none issued.
+pub(crate) const INTRADAY_FROM: Date = Date::new(2030, 1, 1);
+
+/// § 48 Abs. 2 S. 1: the value of a roof under 20 kW by its commissioning and the calendar year of
+/// the electricity, before § 49.
+pub(crate) const fn roof_value_2027(commissioned: Date, year: i32) -> (Decimal, Provision) {
+    if commissioned.year() < 2029 {
+        match year {
+            ..=2028 => (ct(800, 2), p27("§ 48 Abs. 2 S. 1 Nr. 1 lit. a")),
+            2029 => (ct(750, 2), p27("§ 48 Abs. 2 S. 1 Nr. 1 lit. b")),
+            _ => (ct(740, 2), p27("§ 48 Abs. 2 S. 1 Nr. 1 lit. c")),
+        }
+    } else if commissioned.year() == 2029 {
+        match year {
+            ..=2029 => (ct(700, 2), p27("§ 48 Abs. 2 S. 1 Nr. 2 lit. a")),
+            _ => (ct(690, 2), p27("§ 48 Abs. 2 S. 1 Nr. 2 lit. b")),
+        }
+    } else {
+        (ct(640, 2), p27("§ 48 Abs. 2 S. 1 Nr. 3"))
+    }
+}
+
+/// § 53 Abs. 2: what the tariff of a roof under 20 kW deducts, by calendar year.
+pub(crate) const fn roof_deduction_2027(year: i32) -> (Decimal, Provision) {
+    match year {
+        ..=2028 => (ct(1, 0), p27("§ 53 Abs. 2 Nr. 1")),
+        2029 => (ct(5, 1), p27("§ 53 Abs. 2 Nr. 2")),
+        _ => (ct(4, 1), p27("§ 53 Abs. 2 Nr. 3")),
+    }
+}
+
+/// § 48 Abs. 2a: the full-feed-in bonus up to so many kW; above 20 kW Abs. 2 no longer applies.
+pub(crate) const FULL_FEED_IN_BONUS_2027: &[(u32, Decimal)] = &[(10, ct(48, 1)), (40, ct(38, 1))];
+
+/// § 49 S. 1 EEG 2027: 1 % on 1 August 2027 and every six months after, for plants commissioned
+/// after each step; unrounded, and whether there was any.
+pub(crate) fn degressed_2027(base: Decimal, commissioned: Date) -> (Decimal, bool) {
+    let first = month(2027, 8);
+    let at = month(commissioned.year(), commissioned.month());
+    let steps = if at < first { 0 } else { (at - first) / 6 + 1 };
+    let mut value = base;
+    for _ in 0..steps {
+        value *= ct(99, 2);
+    }
+    (value, steps > 0)
+}
+
+// ---- § 9 EEG 2027 (BT-Drs. 21/9691, Beschlüsse des 9. Ausschusses) -----------------------
+
+/// § 9 Abs. 2 S. 1 Nr. 2 and 3: the bands of the temporary caps, in kW.
+pub(crate) const CAP_SMALL_KW: Decimal = Decimal::from_parts(20, 0, 0, false, 0);
+pub(crate) const CAP_LARGE_KW: Decimal = Decimal::ONE_HUNDRED;
+/// § 9 Abs. 2 S. 4: plug-in devices up to 2 kW (and 800 VA) are outside Nr. 3.
+pub(crate) const PLUG_IN_KW: Decimal = Decimal::TWO;
+/// The shares, in percent of installed capacity.
+pub(crate) const SHARE_SECOND_SEGMENT: Decimal = Decimal::from_parts(50, 0, 0, false, 0);
+pub(crate) const SHARE_OTHER: Decimal = Decimal::from_parts(60, 0, 0, false, 0);
+
+const fn p27(para: &'static str) -> Provision {
+    p(Law::Eeg2027, para)
+}
+pub(crate) const P27_9_1_NR2: Provision = p27("§ 9 Abs. 1 S. 1 Nr. 2");
+pub(crate) const P27_9_1_S3: Provision = p27("§ 9 Abs. 1 S. 3");
+pub(crate) const P27_9_2: Provision = p27("§ 9 Abs. 2 S. 1");
+pub(crate) const P27_9_2_NR1: Provision = p27("§ 9 Abs. 2 S. 1 Nr. 1");
+pub(crate) const P27_9_2_NR2A: Provision = p27("§ 9 Abs. 2 S. 1 Nr. 2 lit. a");
+pub(crate) const P27_9_2_NR2B: Provision = p27("§ 9 Abs. 2 S. 1 Nr. 2 lit. b");
+pub(crate) const P27_9_2_NR3: Provision = p27("§ 9 Abs. 2 S. 1 Nr. 3");
+pub(crate) const P27_9_2_NR3A: Provision = p27("§ 9 Abs. 2 S. 1 Nr. 3 lit. a");
+pub(crate) const P27_9_2_NR3B: Provision = p27("§ 9 Abs. 2 S. 1 Nr. 3 lit. b");
+pub(crate) const P27_9_2_S4: Provision = p27("§ 9 Abs. 2 S. 4");
+pub(crate) const P27_9_2B: Provision = p27("§ 9 Abs. 2b");
+pub(crate) const P27_9_2C: Provision = p27("§ 9 Abs. 2c");
+pub(crate) const P27_9_3_S1: Provision = p27("§ 9 Abs. 3 S. 1");
+pub(crate) const P27_9_3_S5: Provision = p27("§ 9 Abs. 3 S. 5");
+pub(crate) const P27_100_1: Provision = p27("§ 100 Abs. 1");
+/// § 9 EEG 2023 as amended from 2025-02-25 (BGBl. 2025 I Nr. 51): 25 and 100 kW, 60 %.
+pub(crate) const CAP_SMALL_KW_2023: Decimal = Decimal::from_parts(25, 0, 0, false, 0);
+pub(crate) const P23_9_1_NR2: Provision = p(Law::Eeg2023, "§ 9 Abs. 1 S. 1 Nr. 2");
+pub(crate) const P23_9_1_S3: Provision = p(Law::Eeg2023, "§ 9 Abs. 1 S. 3");
+pub(crate) const P23_9_2: Provision = p(Law::Eeg2023, "§ 9 Abs. 2 S. 1");
+pub(crate) const P23_9_2_NR1: Provision = p(Law::Eeg2023, "§ 9 Abs. 2 S. 1 Nr. 1");
+pub(crate) const P23_9_2_NR2A: Provision = p(Law::Eeg2023, "§ 9 Abs. 2 S. 1 Nr. 2 lit. a");
+pub(crate) const P23_9_2_NR2B: Provision = p(Law::Eeg2023, "§ 9 Abs. 2 S. 1 Nr. 2 lit. b");
+pub(crate) const P23_9_2_NR3: Provision = p(Law::Eeg2023, "§ 9 Abs. 2 S. 1 Nr. 3");
+pub(crate) const P23_9_2_S4: Provision = p(Law::Eeg2023, "§ 9 Abs. 2 S. 4");
+pub(crate) const P23_9_3_S1: Provision = p(Law::Eeg2023, "§ 9 Abs. 3 S. 1");
+pub(crate) const P23_100_3B: Provision = p(Law::Eeg2023, "§ 100 Abs. 3b");
+pub(crate) const P27_3_36B: Provision = p27("§ 3 Nr. 36b");
+pub(crate) const P27_100_10: Provision = p27("§ 100 Abs. 10");
+
+// Solar technical duties in force before the first successful control test.
+// Clearingstelle EEG|KWKG, Technische Vorgaben für PV-Anlagen, March 2025, pp. 3–4.
+pub(crate) const LEGACY_SOLAR_FROM: Date = Date::new(2012, 1, 1);
+pub(crate) const LEGACY_CHOICE_END: Date = Date::new(2022, 9, 15);
+pub(crate) const LEGACY_RELEASE_KW: Decimal = ct(7, 0);
+pub(crate) const SHARE_LEGACY: Decimal = ct(70, 0);
+pub(crate) const P23_100_3: Provision = p(Law::Eeg2023, "§ 100 Abs. 3 S. 1 Nr. 1");
+pub(crate) const P23_100_3_LIMIT: Provision = p(Law::Eeg2023, "§ 100 Abs. 3 S. 2 Nr. 2");
+pub(crate) const P23_100_3A: Provision = p(Law::Eeg2023, "§ 100 Abs. 3a");
+pub(crate) const P23_100_5: Provision = p(Law::Eeg2023, "§ 100 Abs. 5");
+
+pub(crate) const P14_100_1: Provision = p(Law::Eeg2014, "§ 100 Abs. 1");
+
+pub(crate) enum SolarDuty {
+    Choice,
+    Remote,
+    None,
+}
+
+pub(crate) fn solar_duty(since: Date, site: Decimal) -> (SolarDuty, Provision) {
+    use SolarDuty::{Choice, None, Remote};
+    if since < EEG2021_FROM {
+        let law = if since < EEG2017_FROM { Law::Eeg2014 } else { Law::Eeg2017 };
+        return if site <= ct(30, 0) {
+            (Choice, p(law, "§ 9 Abs. 2 Nr. 2"))
+        } else if site <= CAP_LARGE_KW {
+            (Remote, p(law, "§ 9 Abs. 2 Nr. 1"))
+        } else {
+            (Remote, p(law, "§ 9 Abs. 1"))
+        };
+    }
+    let small = site <= ct(25, 0);
+    // Art. 11 of the Act of 16 July 2021 also changed the numbering in § 9.
+    if since < EEG2021_GROUPING_FROM {
+        let (duty, para) =
+            if small { (Choice, "§ 9 Abs. 2 S. 1 Nr. 2") } else { (Remote, "§ 9 Abs. 2 S. 1 Nr. 1") };
+        return (duty, Provision::as_of(Law::Eeg2021, para, Date::new(2021, 7, 26)));
+    }
+    let (duty, para) = if small && since >= LEGACY_CHOICE_END {
+        (None, "§ 9 Abs. 2 S. 1 Nr. 3 Hs. 2")
+    } else if small {
+        (Choice, "§ 9 Abs. 2 S. 1 Nr. 3")
+    } else if site <= CAP_LARGE_KW {
+        (Remote, "§ 9 Abs. 2 S. 1 Nr. 2")
+    } else {
+        (Remote, "§ 9 Abs. 2 S. 1 Nr. 1")
+    };
+    (duty, Provision::as_of(Law::Eeg2021, para, F_2022_12_31))
+}
+
+/// TSO notices under § 53 Abs. 4 EEG 2023 for ausgeförderte Anlagen.
+/// The year is the delivery year, even when the notice appeared the previous October.
+pub(crate) fn annual_deduction(year: i32) -> Option<(Decimal, &'static str)> {
+    macro_rules! notice {
+        ($year:literal, $mills:literal) => {
+            (
+                ct($mills, 3),
+                concat!(
+                    "https://www.netztransparenz.de/de-de/Erneuerbare-Energien-und-Umlagen/",
+                    "EEG/EEG-Abrechnungen/Ausgef%C3%B6rderte-Anlagen/Abzugsbetrag-",
+                    $year
+                ),
+            )
+        };
+    }
+    Some(match year {
+        2023 => notice!(2023, 0),
+        2024 => notice!(2024, 1808),
+        2025 => notice!(2025, 715),
+        2026 => notice!(2026, 228),
+        2027 => notice!(2027, 601),
+        _ => return None,
+    })
+}
 
 #[cfg(test)]
 mod tests {

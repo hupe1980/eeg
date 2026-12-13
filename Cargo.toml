@@ -1,9 +1,9 @@
 [package]
 name = "eeg"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.85"
-description = "German Renewable Energy Sources Act (EEG): § 51 negative prices in every version, solar feed-in tariffs and values since 2014, onshore wind, market premium, end of support. Exact, no_std, cited by paragraph"
+description = "German renewable energy support (EEG) in Rust. Calculate feed-in tariffs, market premiums, negative-price periods and export limits with statutory citations. Exact decimals, no_std. EEG 2027 preview."
 documentation = "https://docs.rs/eeg"
 homepage = "https://hupe1980.github.io/eeg/"
 repository = "https://github.com/hupe1980/eeg"
@@ -11,7 +11,12 @@ readme = "README.md"
 license = "MIT OR Apache-2.0"
 keywords = ["energy", "solar", "renewables", "negative-prices", "feed-in-tariff"]
 categories = ["science", "no-std", "no-std::no-alloc"]
-include = ["/src", "/examples", "/README.md", "/CHANGELOG.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+include = [
+    "/src", "/examples", "/site/snippets",
+    # The two replay suites need the full data archive and site checkout.
+    "/tests/*.rs", "!/tests/tso_replay.rs", "!/tests/values.rs",
+    "/README.md", "/CHANGELOG.md", "/RELEASE.toml", "/LICENSE-MIT", "/LICENSE-APACHE",
+]
 
 [dependencies]
 rust_decimal = { version = "1.37", default-features = false }

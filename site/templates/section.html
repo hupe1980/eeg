@@ -4,11 +4,29 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    { "@type": "ListItem", "position": 1, "name": {{ config.title | json_encode | safe }}, "item": {{ (config.base_url ~ "/") | json_encode | safe }} },
-    { "@type": "ListItem", "position": 2, "name": {{ section.title | json_encode | safe }}, "item": {{ section.permalink | json_encode | safe }} }
-  ]
+  "@type": "CollectionPage",
+  "name": {{ section.title | json_encode | safe }},
+  "description": {{ section.description | json_encode | safe }},
+  "url": {{ section.permalink | json_encode | safe }},
+  "inLanguage": "{{ lang }}",
+  "mainEntity": {
+    "@type": "ItemList",
+    "itemListElement": [
+      {% for page in section.pages %}{
+        "@type": "ListItem",
+        "position": {{ loop.index }},
+        "name": {{ page.title | json_encode | safe }},
+        "url": {{ page.permalink | json_encode | safe }}
+      }{% if not loop.last %},{% endif %}{% endfor %}
+    ]
+  },
+  "breadcrumb": {
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": {{ config.title | json_encode | safe }}, "item": {{ home | json_encode | safe }} },
+      { "@type": "ListItem", "position": 2, "name": {{ section.title | json_encode | safe }}, "item": {{ section.permalink | json_encode | safe }} }
+    ]
+  }
 }
 </script>
 {% endblock %}
@@ -23,10 +41,16 @@
         {% if section.description %}<p class="lede">{{ section.description }}</p>{% endif %}
       </header>
       {{ section.content | safe }}
+      {% include "_notice.html" %}
+      <div class="finder" hidden>
+        <label for="filter">{% if de %}Thema suchen{% else %}Find a topic{% endif %}</label>
+        <input id="filter" type="search" placeholder="{% if de %}z. B. Solar, § 51, Wind{% else %}Try solar, § 51, wind{% endif %}">
+        <p role="status"></p>
+      </div>
       <div class="grid">
         {% for page in section.pages %}
         <a class="card card-link" href="{{ page.permalink }}">
-          <h3>{{ page.title }}</h3>
+          <h2>{{ page.title }}</h2>
           <p>{{ page.description }}</p>
         </a>
         {% endfor %}

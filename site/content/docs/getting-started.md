@@ -1,98 +1,78 @@
 +++
 title = "Getting started"
-description = "Install eeg and compute a solar value, a feed-in tariff, a market premium, the zeroed quarter hours of a month or the last day of support."
+description = "Run a Rust example for a rooftop system, then calculate its tariff, market premium and negative-price periods."
 weight = 20
 
 [extra]
-search_title = "Getting started: EEG payments in Rust"
+search_title = "Getting started with EEG calculations in Rust"
 +++
 
-## Install
+## Calculate a rooftop tariff
+
+Add eeg and the decimal literal macro to your Rust project (Rust 1.85 or newer).
 
 ```sh
-cargo add eeg
-cargo add rust_decimal_macros   # for dec!(…) literals
+cargo add eeg@0.5 rust_decimal_macros
 ```
 
-eeg needs Rust 1.85 or newer, builds without `std` and allocates nothing. Its one dependency,
-`rust_decimal`, is re-exported as `eeg::rust_decimal`.
+The example roof earns a feed-in tariff of **7.70 ct/kWh**. The library works without
+`std` or an allocator and re-exports `rust_decimal` as `eeg::rust_decimal`.
+
+The extracts below use `?` inside a function returning `Result<(), eeg::Error>`.
+Import additional types such as `Price` and `SmartMeter` from `eeg`. The
+[README](https://github.com/hupe1980/eeg#quick-start) has a complete program.
 
 ## Describe the plant
 
-```rust
-use eeg::{Date, Kilowatt, Plant, Solar};
-use rust_decimal_macros::dec;
-
-let plant = Plant::solar(
-    Solar::Building { full_feed_in: false },
-    Kilowatt::new(dec!(9.8))?,
-    Date::ymd(2026, 8, 15)?,
-);
-```
+{{ <snippet file="gs-plant.rs" /> }}
 
 Other technologies use `Plant::new(Technology::WindOnshore, …)`. Facts only some rules need
 are added with `with_*`: a tender (`with_tender`), the site quality of an onshore wind plant
 (`with_site_quality`), a smart meter (`with_smart_meter`), the capacity that counts for thresholds when neighbouring plants are grouped
 (`with_threshold_capacity`). `plant.missing_facts()` lists what its rules will ask for.
 
-## Installer: what it earns
+## Calculate the feed-in tariff
 
-```rust
-println!("{}", plant.applicable_value()?);
-// 8.10 ct/kWh — § 48 Abs. 2 EEG 2023 (F. 15.05.2024) · § 101 Abs. 1 EEG 2023 · § 49 Abs. 1 EEG 2023
-println!("{}", plant.feed_in_tariff()?.value());   // 7.70 ct/kWh
-```
+{{ <snippet file="gs-values.rs" /> }}
 
-Run the [`rate` example](https://github.com/hupe1980/eeg/blob/main/examples/rate.rs):
-`cargo run --example rate -- --kw 9.8 --since 2026-08-15`.
+The 9.8 kW system fits in the first [capacity band](@/docs/solar-rates.md). Subtracting
+0.40 ct/kWh from its applicable value gives the tariff.
 
-## Direct marketer: the premium
+## Calculate the market premium
 
-```rust
-let basis = plant.market_value_basis()?;                  // Jahresmarktwert Solar
-let premium = plant.market_premium(Price::ct_per_kwh(dec!(4.508)))?;
-assert_eq!(*premium.value(), Price::ct_per_kwh(dec!(3.592)));
-```
+The example uses a hypothetical annual market value of 4.508 ct/kWh. Supply the actual value for the delivery year when available.
 
-## Energy manager: which quarter hours pay nothing
+{{ <snippet file="gs-premium.rs" /> }}
 
-Under the current rule each quarter hour decides by its own price, so a controller can ask
-slot by slot without a series:
+## Check one quarter hour
 
-```rust
-let rule = plant.with_smart_meter(SmartMeter::Installed(Date::ymd(2025, 9, 1)?)).negative_price_rule()?;
-if rule.zeroes(quarter_hour, price)? == Some(true) {
-    // store instead of feeding in
-}
-```
+For the roof above, assume a smart meter was installed in 2026. From 2027 the exemption
+has expired and one quarter-hour price suffices.
+
+{{ <snippet file="gs-quarter-hour.rs" /> }}
 
 `zeroes` returns `Ok(None)` for plants under an hour-based rule: they need the run around the
 quarter hour, i.e. a series. See the
 [`tomorrow` example](https://github.com/hupe1980/eeg/blob/main/examples/tomorrow.rs).
 
-## Grid operator: settle a month
+## Settle a month
 
-```rust
-let rule = plant.negative_price_rule()?;
-let view = rule.apply(&prices)?;           // &[(QuarterHour, Price)], 30 April – 1 June
-let may = view.within_month(Date::ymd(2026, 5, 1)?);
-assert_eq!(may.undetermined_quarter_hours(), 0);
-may.zeroed_quarter_hours();
-may.affected_days();                       // § 51 Abs. 3, for the Ausfallvergütung
-may.sum_over(metered_kwh.iter().copied())?; // kWh fed in while zeroed
-```
+{{ <snippet file="gs-month.rs" /> }}
 
 Pass a day of prices on either side of the month: runs across its boundaries are then judged on
 their full length. See the
 [`settle_month` example](https://github.com/hupe1980/eeg/blob/main/examples/settle_month.rs).
 
-## Wind farm: the award at the site, and the last day
+## Wind without an award
 
-```rust
-let turbine = turbine.with_site_quality(SiteQuality::percent(dec!(75), Region::Other)?);
-turbine.applicable_value()?;   // the award × the § 36h correction factor
-turbine.support_end()?;        // the last day of regular support
-```
+For an eligible conventional turbine above 50 kW commissioned in 2025 or 2026,
+use the [statutory reference](@/docs/values.md#statutory-onshore-wind).
+
+{{ <snippet file="statutory-wind.rs" /> }}
+
+## Adjust an onshore wind award for site quality
+
+{{ <snippet file="gs-wind.rs" /> }}
 
 See the [`support_end` example](https://github.com/hupe1980/eeg/blob/main/examples/support_end.rs).
 

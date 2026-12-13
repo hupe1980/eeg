@@ -1,5 +1,5 @@
-//! Energy manager: which quarter hours of tomorrow pay nothing for the PV fed in — the hours to
-//! charge the battery instead.
+//! Identify tomorrow’s quarter hours with reduced solar support under § 51.
+//! Storage decisions also depend on prices, losses and available capacity.
 //!
 //! cargo run --example tomorrow
 
@@ -32,7 +32,7 @@ fn main() -> Result<(), eeg::Error> {
     // Per quarter hour, from its own price — no series needed under the current version.
     for (q, p) in &prices {
         if rule.zeroes(*q, *p)? == Some(true) {
-            println!("{q}  {p:.2}  zeroed: store, don't feed in");
+            println!("{q}  {p:.2}  support reduced to zero");
         }
     }
     // The same through the series, which every version supports.

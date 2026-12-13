@@ -5,7 +5,7 @@ export RUSTFLAGS := "-D warnings"
 default: ci
 
 # Everything CI gates on, runnable locally.
-ci: test lint no-std no-floats hack examples deny msrv site-build
+ci: test tooling lint no-std no-floats hack examples deny msrv site-build
 
 # Missing tools, each with the command that installs it.
 doctor:
@@ -18,12 +18,16 @@ doctor:
     check "wasm32 target"     "rustup target list --installed | grep -q wasm32-unknown-unknown" "rustup target add wasm32-unknown-unknown"
     check "cargo-deny"        "cargo deny --version"              "cargo install --locked cargo-deny"
     check "cargo-hack"        "cargo hack --version"              "cargo install --locked cargo-hack"
-    check "python3 (refresh)" "python3 -c 'import zoneinfo'"      "https://www.python.org"
+    check "python3 (refresh)" "python3 -c 'import tomllib, zoneinfo'"      "https://www.python.org"
     check "zola (docs site)"  "zola --version"                    "https://www.getzola.org/documentation/getting-started/installation/"
     [ $missing = 0 ] && echo "all tools present"
 
 test:
     cargo test --all-features
+
+tooling:
+    python3 -I tests/test_release.py
+    python3 -I tests/data/test_refresh.py
 
 lint:
     cargo fmt --all -- --check
@@ -55,6 +59,8 @@ examples:
     cargo run --example tomorrow
     cargo run --example settle_month
     cargo run --example support_end
+    cargo run --example feed_in_cap
+    cargo run --example eeg_2027
 
 deny:
     cargo deny check
@@ -67,7 +73,6 @@ msrv:
 # refresh.yml does the same every month and proposes the result.
 refresh:
     python3 -I tests/data/refresh.py
-    EEG_BLESS=1 cargo test --all-features --test tso_replay
     git diff --stat -- tests/data site/content/docs/scoreboard.md
 
 # The documentation site, served with live reload.
@@ -77,3 +82,4 @@ site:
 # The site built with its internal links checked, as the Pages workflow builds it.
 site-build:
     zola --root site build
+    python3 -I tests/test_site.py

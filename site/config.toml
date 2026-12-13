@@ -1,6 +1,6 @@
 base_url = "https://hupe1980.github.io/eeg"
 title = "eeg"
-description = "The German EEG as a Rust library: § 51 negative prices in every version, solar feed-in tariffs and values since 2014, onshore wind, market premium. Cited by paragraph."
+description = "Calculate German renewable energy support, feed-in tariffs and negative-price periods in Rust with statutory citations."
 default_language = "en"
 author = "hupe1980"
 
@@ -8,6 +8,10 @@ compile_sass = false
 build_search_index = false
 generate_feeds = false
 minify_html = true
+
+[languages.de]
+title = "eeg"
+description = "EEG in Rust berechnen. Einspeisevergütung, Marktprämie, negative Strompreise und Einspeisegrenzen mit Fundstellen."
 
 [link_checker]
 internal_level = "error"
@@ -19,16 +23,12 @@ bottom_footnotes = true
 
 [markdown.highlighting]
 style = "class"
-light_theme = "ayu-light"
-dark_theme = "ayu-dark"
+light_theme = "github-light"
+dark_theme = "github-dark"
 
 [extra]
-title_long = "eeg: German EEG feed-in tariffs and § 51 negative prices in Rust"
 msrv = "1.85"
-# The crate version and the date the documentation was last reviewed against the law and the
-# published figures: both appear in the structured data. Update them with each release.
-version = "0.4.0"
-reviewed = "2026-12-12"
+version = "0.5.0"
 repository = "https://github.com/hupe1980/eeg"
 crate_name = "eeg"
 crates_io = "https://crates.io/crates/eeg"

@@ -1,55 +1,55 @@
 +++
 title = "Coverage and verification"
-description = "Which EEG rules eeg computes, what each is verified against, what it leaves to the caller, and the readings it follows."
+description = "Find supported EEG editions, required plant data and the public sources used to check each calculation."
 weight = 60
 
 [extra]
-search_title = "EEG rules eeg computes and how each is verified"
+search_title = "EEG coverage, data sources and statutory interpretations"
 +++
 
-## Covered
+## Which calculations are covered?
 
-| Rule | Plants | Verified against |
+| Calculation | Scope | Evidence |
 |---|---|---|
-| § 51 negative prices, all versions in force | every commissioning date to 31.12.2026 | the TSOs' per-slot tables (2, 3, 4, 6 hours; 15 minutes) since January 2025: zero mismatches ([scoreboard](@/docs/scoreboard.md)) |
-| § 51b, 2 ct rule | tendered biogas, bid from 24.02.2025 | the TSOs' "2ct" table since October 2025: zero mismatches |
-| § 51a extension | the 2021, 2023 and current versions | the statute's worked rules (no published per-plant figures) |
-| Solar anzulegender Wert: base values, degression, size bands | statutory solar, commissioned 08/2014 – 2026 | every value the Bundesnetzagentur published for those dates |
-| Onshore wind awards, § 36h | tendered onshore wind, bid or commissioned from 2017 | every Stützwert of EEG 2017, 2021 and 2023 |
-| Mieterstromzuschlag (§ 48a) | building solar, commissioned 2021 – 2026 | every value the Bundesnetzagentur published for those dates |
-| End of support (§ 25, § 36i) | statutory values from 08/2014; tendered solar and onshore wind from EEG 2017 | the statute's wording |
-| § 24 Abs. 1 grouping for the solar value | a plant added to others on the same site within twelve months | the Clearingstelle EEG\|KWKG's worked figures (FAQ 24) |
-| Feed-in tariff (§ 53; § 37 EEG 2014) | EEG 2017 and later; solar from 08/2014 | every solar tariff the Bundesnetzagentur published for those dates |
-| Ausfallvergütung (§ 53 Abs. 3) | EEG 2017 and later | the statute's wording |
-| Market value basis and premium (Anlage 1) | every plant | Anlage 1, case by case; the market values themselves are your input |
+| Negative prices (§§ 51, 51b) | Hourly and quarter-hour rules, including tendered biogas | [Grid operator comparison](@/docs/scoreboard.md) since January 2025, with gaps shown separately |
+| Solar values, tariffs and tenant supplements | Commissioning from August 2014 through 2026, tenant supplements from 2021 | [Published solar rates](@/docs/solar-rates.md) and Clearingstelle FAQ 24 for grouped plants |
+| Wind on land | Award correction under § 36h for EEG 2017, 2021 and 2023. Statutory reference for eligible conventional turbines above 50 kW commissioned in 2025–26 | [Correction factors and auction results](@/docs/values.md#statutory-onshore-wind) |
+| Premium and fallback tariff | Market value period under Anlage 1 and deductions under § 53 | [Calculation rules](@/docs/values.md) |
+| Regular support and extensions | Statutory periods back to EEG 2000, tendered solar and onshore wind, qualifying periods under § 51a | [Support periods](@/docs/negative-prices.md) |
+| Post-support payments | Eligible claims for 2023–32, built-in deductions for 2023–27 | [Annual notices](@/docs/eeg-2027.md#post-support-plants) |
+| Export limits (§ 9) | Grid-feeding solar commissioned in 2012–22 and plants under EEG 2023. Assessments begin at commissioning or 25 February 2025, whichever is later | [Control tests and grouping](@/docs/feed-in-caps.md) and the [Clearingstelle matrix](https://www.clearingstelle-eeg-kwkg.de/sites/default/files/2025-03/grafik_technische_Vorgaben_PV-Anlagen_final.pdf) |
 
-`no_std` without allocation, Rust 1.85 or newer; CI builds for a bare-metal Cortex-M target and
-for WebAssembly.
+The [EEG 2027 preview](@/docs/eeg-2027.md) models the [Bundestag text](https://dserver.bundestag.de/btd/21/096/2109691.pdf).
+For new payment claims, `held()` identifies the approval condition under § 104. A hold
+does not apply to the export limit itself.
 
-## Left to the caller
+## What must I supply?
 
-- Values of solar plants commissioned before 08/2014, and statutory values of hydro, gases,
-  biomass and geothermal plants: pass them with `with_value`; the deductions, premium and § 51
-  apply to them.
-- Statutory onshore wind values (§ 46): they follow the awards of earlier years. Pass them with
-  `with_value`.
-- The value of solar plants other than on buildings commissioned 09/2015 – 12/2016: a ground-mounted
-  plant's is its award, one on another structure kept the published 8.91 ct/kWh.
-- The share of electricity a rooftop above 300 kW commissioned 04/2021 – 2022 is paid for (§ 48 Abs. 5
-  EEG 2021).
-- The site quality of an onshore wind plant, and its renewal every five years (§ 36h Abs. 2).
-- Who may claim the Mieterstromzuschlag (§ 21 Abs. 3: delivery in the building or quarter, no
-  grid), and the months a plant may stay in the Ausfallvergütung (§ 21 Abs. 1).
-- The end of support of tendered biomass and offshore wind, and of plants before 08/2014:
-  `Error::NoData`.
-- The KWKG, and the § 19 Abs. 3b and 3c options.
-- Plants commissioned from 1 January 2027: no successor law is promulgated, so eeg refuses them
-  with `Error::NoData`.
+- **Prices and eligibility.** Supply the relevant market value, day-ahead prices, meter history
+  and qualifying plant groups. Check eligibility for tenant supply, fallback duration and
+  the eligible share of output for roofs above 300 kW commissioned from April 2021 through 2022.
+- **Solar and other technologies.** Use `with_value` for statutory solar before August 2014,
+  hydro, gas, biomass and geothermal. For non-building solar commissioned from September 2015
+  through 2016, distinguish an auction award from the 8.91 ct/kWh rate for other structures.
+- **Wind.** Establish statutory eligibility and supply current site quality, including
+  five-year reassessments. Supply a final value for airborne or small turbines and for
+  statutory cohorts outside 2025–26.
+- **Pass-through.** Provide the full published deduction for new plants and years outside
+  the notice table. The library applies any smart-meter reduction.
 
-## Readings eeg follows
+## Calculation limits
 
-Where the statute, the Bundesnetzagentur and the TSOs disagree or are silent, eeg follows one
-reading and names it in the item's documentation. It offers no switch.
+`Error::NoData` identifies unsupported dates or rules, including support end dates for
+tendered biomass, offshore wind and hydropower before August 2014. The 2027 model excludes
+§§ 36h, 36i, 48a and the intraday reference price for new cohorts from 2030.
+
+The KWKG, § 19 storage options, undertakings in difficulty, unpaid takeover of older plants
+and § 21e compensation are outside the calculation. Post-support claims require a tariff
+claim on 31 December 2020 and a delivery date from 2023.
+
+## How are disputed cases handled?
+
+The table gives the interpretation used in each calculation and its basis.
 
 | Question | eeg follows | Why |
 |---|---|---|
@@ -57,9 +57,20 @@ reading and names it in the item's documentation. It offers no switch.
 | A run across New Year | the threshold of the year the run starts in | the run is one period |
 | A 2022 bid commissioned in 2024 | the law of the bid (EEG 2021) | "commissioned or bid before" |
 | A bid of 2015 commissioned in 2017 | the six-hour rule | § 24 Abs. 3 Nr. 1 EEG 2014 asks for commissioning only |
+| When is the post-support pass-through held? | If regular support ends on 2026-12-31 or later, the new claim starts in 2027 or later and is held | § 104 Abs. 1 holds claims that arise under EEG 2027; § 100 Abs. 5 continues an existing one |
 | The last day of a tendered plant's 20 years | the day of the same date, 20 years later | the EEG is silent; commissioning is an event within a day, so §§ 187 Abs. 1, 188 Abs. 2 BGB apply |
 | The § 48a chain | unrounded from the values of § 48a EEG 2021 | the Bundesnetzagentur's published values: 2.45 in 02/2024, where the rounded 2.48 would give 2.46 |
 | § 23c with rounded or unrounded band values | rounded (6.432 for 100 kWp, 08/2026) | the statute names the § 48 values; the Bundesnetzagentur's example of 2021 does the same, its example of 2026 uses unrounded ones (6.4303) |
 | § 49 degression chain | from the original values, unrounded | the Bundesnetzagentur's published values |
 | An hour whose quarter-hour mean is exactly zero | not negative | "negativ"; the TSOs' tables |
+| A garden plant (§ 48 Abs. 1 S. 1 Nr. 1a) before an ordinance under § 95 Nr. 3 | paid the § 48 Abs. 1 value; the house need not be unsuitable | § 100 Abs. 21: no ordinance is issued |
+| Last day to lift a legacy restriction at up to 7 kW | 25 February 2025 inclusive | [§ 100 Abs. 3a](https://www.gesetze-im-internet.de/eeg_2014/__100.html) says “vor dem Ablauf” (before the end of the day). [Clearingstelle FAQ 70](https://www.clearingstelle-eeg-kwkg.de/haeufige-rechtsfrage/70) uses the shorter “before” wording. |
+| When the temporary § 9 cap ends | on the first successful control test | "bis zur erstmaligen erfolgreichen Testung"; the install date is only its precondition |
+| § 9 after the control test, under 100 kW | remote control; no share but the 50 % of Abs. 2b | Abs. 2 no longer applies; Abs. 1 S. 1 Nr. 2 does; Abs. 2b is "dauerhaft" |
+| § 9 preview, 20 to under 100 kW, before testing, outside direct marketing and the permanent 50 % rule | remote control and 60 % together | Nr. 2 joins lit. a and lit. b with "und" |
+| § 9 EEG 2023: "assigned to the feed-in tariff or the tenant supplement" | not direct-marketed (`with_direct_marketing(false)`) | the unpaid takeover is assigned to the tariff too (§ 21 Abs. 1 S. 1 Nr. 2) |
+| Does § 49 EEG 2027 degress the roof table of § 48 Abs. 2? | yes: 7.92 ct/kWh for a roof of September 2027 | S. 1 names "§ 48 Absatz 1 und 2"; the committee report says the degression must reach Abs. 2 |
+| § 48 Abs. 2a (full-feed-in bonus) under EEG 2027 | applies to roofs under 20 kW, not degressed | EEG 2027 neither amends nor repeals it; it adds to "Absatz 2", now the roof table |
+| Payments awaiting EU approval (§ 104 Abs. 1) | computed as the law reads and marked held | the preview models the approval condition pending final review |
+| § 51 Abs. 2 Nr. 1 EEG 2027 under 100 kW | exempt only without direct marketing | "in der Netzbetreiberabnahme oder im Mieterstrom" |
 | The value of a plant grouped under § 24 Abs. 1 | its slice of the bands above the earlier plants, at its own date's values | the Clearingstelle EEG\|KWKG, FAQ 24; its worked figures are reproduced |
