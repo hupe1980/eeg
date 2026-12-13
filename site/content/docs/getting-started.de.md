@@ -6,10 +6,10 @@ weight = 20
 
 ## Einspeisevergütung für eine Dachanlage berechnen
 
-Installieren Sie eeg und das Makro für Dezimalzahlen in Ihrem Rust-Projekt (Rust 1.85 oder neuer).
+Installieren Sie eeg und die beiden Crates für Dezimalzahlen in Ihrem Rust-Projekt (Rust 1.85 oder neuer).
 
 ```sh
-cargo add eeg@0.5 rust_decimal_macros
+cargo add eeg@0.5 rust_decimal rust_decimal_macros
 ```
 
 Die Dachanlage im Beispiel erhält **7,70 ct/kWh** Einspeisevergütung.

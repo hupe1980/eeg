@@ -27,6 +27,7 @@ test:
 
 tooling:
     python3 -I tests/test_release.py
+    python3 -I tests/quick_start.py
     python3 -I tests/data/test_refresh.py
 
 lint:

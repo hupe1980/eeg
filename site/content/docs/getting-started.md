@@ -9,10 +9,10 @@ search_title = "Getting started with EEG calculations in Rust"
 
 ## Calculate a rooftop tariff
 
-Add eeg and the decimal literal macro to your Rust project (Rust 1.85 or newer).
+Add eeg and the decimal crates used by the example to your Rust project (Rust 1.85 or newer).
 
 ```sh
-cargo add eeg@0.5 rust_decimal_macros
+cargo add eeg@0.5 rust_decimal rust_decimal_macros
 ```
 
 The example roof earns a feed-in tariff of **7.70 ct/kWh**. The library works without

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 (2026-12-13)
+
+- Add the direct `rust_decimal` dependency required by `dec!` to the quick start.
+
 ## 0.5.0 (2026-12-13)
 
 ### Breaking changes

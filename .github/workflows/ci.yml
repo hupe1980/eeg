@@ -21,6 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -I tests/test_release.py
+      - run: python3 -I tests/quick_start.py
       - run: python3 -I tests/data/test_refresh.py
       - run: cargo test --locked --all-features
       - run: cargo fmt --all --check

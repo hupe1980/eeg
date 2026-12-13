@@ -23,6 +23,8 @@
 //!
 //! A positive quarter hour can still be part of a negative hour under § 51.
 //!
+//! The example uses `cargo add eeg@0.5 rust_decimal rust_decimal_macros`.
+//!
 //! ```
 //! use eeg::{Date, Kilowatt, Plant, Price, QuarterHour, Solar, Status};
 //! use rust_decimal_macros::dec;

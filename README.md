@@ -17,10 +17,10 @@ under the Renewable Energy Sources Act (EEG). Each payment result cites its lega
 
 ## Quick start
 
-Add eeg and the decimal literal macro to your Rust project.
+Add eeg and the decimal crates used by the example to your Rust project.
 
 ```sh
-cargo add eeg@0.5 rust_decimal_macros
+cargo add eeg@0.5 rust_decimal rust_decimal_macros
 ```
 
 ```rust
