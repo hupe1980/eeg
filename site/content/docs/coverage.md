@@ -13,7 +13,7 @@ search_title = "EEG coverage, data sources and statutory interpretations"
 |---|---|---|
 | Negative prices (§§ 51, 51b) | Hourly and quarter-hour rules, including tendered biogas | [Grid operator comparison](@/docs/scoreboard.md) since January 2025, with gaps shown separately |
 | Solar values, tariffs and tenant supplements | Commissioning from August 2014 through 2026, tenant supplements from 2021 | [Published solar rates](@/docs/solar-rates.md) and Clearingstelle FAQ 24 for grouped plants |
-| Wind on land | Award correction under § 36h for EEG 2017, 2021 and 2023. Statutory reference for eligible conventional turbines above 50 kW commissioned in 2025–26 | [Correction factors and auction results](@/docs/values.md#statutory-onshore-wind) |
+| Wind on land | Award correction under § 36h since EEG 2017. Statutory reference for eligible conventional turbines above 50 kW commissioned in 2025–26 | [Correction factors and auction results](@/docs/values.md#statutory-onshore-wind) |
 | Premium and fallback tariff | Market value period under Anlage 1 and deductions under § 53 | [Calculation rules](@/docs/values.md) |
 | Regular support and extensions | Statutory periods back to EEG 2000, tendered solar and onshore wind, qualifying periods under § 51a | [Support periods](@/docs/negative-prices.md) |
 | Post-support payments | Eligible claims for 2023–32, built-in deductions for 2023–27 | [Annual notices](@/docs/eeg-2027.md#post-support-plants) |
@@ -21,7 +21,7 @@ search_title = "EEG coverage, data sources and statutory interpretations"
 
 The [EEG 2027 preview](@/docs/eeg-2027.md) models the [Bundestag text](https://dserver.bundestag.de/btd/21/096/2109691.pdf).
 For new payment claims, `held()` identifies the approval condition under § 104. A hold
-does not apply to the export limit itself.
+does not apply to export and connection limits (§§ 8, 9).
 
 ## What must I supply?
 
@@ -41,7 +41,8 @@ does not apply to the export limit itself.
 
 `Error::NoData` identifies unsupported dates or rules, including support end dates for
 tendered biomass, offshore wind and hydropower before August 2014. The 2027 model excludes
-§§ 36h, 36i, 48a and the intraday reference price for new cohorts from 2030.
+the intraday reference price for new cohorts from 2030, statutory wind values from 2027 (supply
+them with `with_value`) and agreements under § 8a.
 
 The KWKG, § 19 storage options, undertakings in difficulty, unpaid takeover of older plants
 and § 21e compensation are outside the calculation. Post-support claims require a tariff
@@ -69,8 +70,10 @@ The table gives the interpretation used in each calculation and its basis.
 | § 9 after the control test, under 100 kW | remote control; no share but the 50 % of Abs. 2b | Abs. 2 no longer applies; Abs. 1 S. 1 Nr. 2 does; Abs. 2b is "dauerhaft" |
 | § 9 preview, 20 to under 100 kW, before testing, outside direct marketing and the permanent 50 % rule | remote control and 60 % together | Nr. 2 joins lit. a and lit. b with "und" |
 | § 9 EEG 2023: "assigned to the feed-in tariff or the tenant supplement" | not direct-marketed (`with_direct_marketing(false)`) | the unpaid takeover is assigned to the tariff too (§ 21 Abs. 1 S. 1 Nr. 2) |
-| Does § 49 EEG 2027 degress the roof table of § 48 Abs. 2? | yes: 7.92 ct/kWh for a roof of September 2027 | S. 1 names "§ 48 Absatz 1 und 2"; the committee report says the degression must reach Abs. 2 |
-| § 48 Abs. 2a (full-feed-in bonus) under EEG 2027 | applies to roofs under 20 kW, not degressed | EEG 2027 neither amends nor repeals it; it adds to "Absatz 2", now the roof table |
+| Does § 49 EEG 2027 degress the roof table of § 48 Abs. 2? | yes: 7.92 ct/kWh for a roof of September 2027, a tariff of 6.92 | S. 1 names "§ 48 Absatz 1 und 2"; the committee report says the degression must reach Abs. 2. Against it: the same report gives tariffs of 7, 6.5 and 6 ct/kWh by commissioning year, which are the table without degression |
+| § 48 Abs. 2a (full-feed-in bonus) under EEG 2027 | applies to roofs under 20 kW, not degressed: 12.80 ct/kWh for 9.8 kW in 2027 | EEG 2027 neither amends nor repeals it; it adds to "Absatz 2", now the roof table |
+| Which turbines does § 8 Abs. 1a Nr. 2 EEG 2027 exempt? | those permitted before 1 July 2027 that are also bid or commissioned before 2030 | read as an exemption for every commissioning before 2030, the permit date would hardly matter |
+| § 100 Abs. 6 EEG 2027 cites "Anlage 1 Nummer 4" and "§ 20 Satz 2" | nothing computed rests on it | the premium is in Nr. 3 and the sentence in § 20 Abs. 1; the final text may correct both |
 | Payments awaiting EU approval (§ 104 Abs. 1) | computed as the law reads and marked held | the preview models the approval condition pending final review |
 | § 51 Abs. 2 Nr. 1 EEG 2027 under 100 kW | exempt only without direct marketing | "in der Netzbetreiberabnahme oder im Mieterstrom" |
 | The value of a plant grouped under § 24 Abs. 1 | its slice of the bands above the earlier plants, at its own date's values | the Clearingstelle EEG\|KWKG, FAQ 24; its worked figures are reproduced |

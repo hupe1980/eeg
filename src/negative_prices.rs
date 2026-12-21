@@ -183,7 +183,7 @@ impl Regime {
     /// # Ok::<(), eeg::Error>(())
     /// ```
     pub const fn rule_without_exemptions(self) -> Rule {
-        Rule { regime: self, exemptions: None, eeg2027: false }
+        Rule { regime: self, exemptions: None, eeg2027: matches!(self, Regime::Eeg2027) }
     }
 
     /// The rule of this regime with the exemptions the facts grant: for a caller that knows the
@@ -295,6 +295,15 @@ impl Rule {
     /// The version of the rule.
     pub fn regime(&self) -> Regime {
         self.regime
+    }
+
+    /// The provision that holds the rule back, if one does: § 104 Abs. 1 for a plant under
+    /// EEG 2027 until the EU approval, as in [`Cited::held`](crate::Cited::held). What the rule
+    /// zeroes is then provisional too.
+    ///
+    /// [`Regime::TwoCents`] without a plant cannot tell which law it is under and answers `None`.
+    pub fn held(&self) -> Option<Provision> {
+        if self.eeg2027 { eeg2027_hold() } else { None }
     }
 
     /// The provision that exempts the plant on a Berlin day, if one does: it is then paid

@@ -116,6 +116,11 @@ en = "southern region"
 text = "Gesetzlich abgegrenztes Gebiet mit eigenen Korrekturfaktoren für Wind an Land."
 
 [[extra.terms]]
+term = "systemdienliche Anschlussleistung"
+en = "connection limit"
+text = "Leistung, mit der eine neue Anlage nach § 8 EEG 2027 höchstens angeschlossen werden muss. In eeg: `Plant::connection_limit`."
+
+[[extra.terms]]
 term = "Teileinspeisung, Volleinspeisung"
 en = "partial and full feed-in"
 text = "Bei Teileinspeisung wird Strom auch vor Ort genutzt. Volleinspeisung setzt die entsprechende Erklärung voraus."

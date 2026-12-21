@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0 (2026-12-21)
+
+### Breaking changes
+
+- `Region` has the variants `North` and `CentreNorth`. Under laws before EEG 2027 they equal `Other`.
+- New variants to match: `Error::InvalidSweptArea`, `Fact::SweptArea` and `Fact::WindPermit`.
+- Tendered turbines awarded from July 2024 and commissioned more than 30 months later get up to
+  36 months before support starts (§ 100 Abs. 8 EEG 2027, preview).
+
+### Added
+
+- `Plant::connection_limit(area)`: the feed-in a new plant may be connected for under § 8
+  EEG 2027, with `GridArea`, `ConnectionLimit`, `SweptArea` and `WindPermit`.
+- EEG 2027 preview: site correction by region (§ 36h), 36 months to the start of support (§ 36i)
+  and the tenant supplement (§ 48a), all refused before.
+- `Rule::held` names the approval a negative-price rule waits for.
+- `Kilowatt` serializes as `{"kw": "700"}`.
+
+### Fixed
+
+- `market_value_basis` marks its answer as held under EEG 2027, like the premium computed on it.
+
 ## 0.5.1 (2026-12-13)
 
 - Add the direct `rust_decimal` dependency required by `dec!` to the quick start.

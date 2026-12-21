@@ -5,7 +5,9 @@ use core::fmt;
 use rust_decimal::Decimal;
 
 use crate::data::{P23_46_1, P23_46_2, SMALL_WIND_KW, statutory_wind_reference, wind_correction, wind_value};
-use crate::{Basis, Cited, Error, Fact, Law, Plant, Price, Region, StatutoryWind, Subject, Technology};
+use crate::{
+    Basis, Cited, Error, Fact, Law, Plant, Price, Provision, Region, StatutoryWind, Subject, Technology,
+};
 
 /// The uncorrected reference for a statutory onshore wind value (§ 46 Abs. 1–2 EEG 2023).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -61,15 +63,17 @@ impl Plant {
         Ok(Cited::new(reference, Basis::from_slice(&[P23_46_1, P23_46_2])))
     }
 
-    pub(crate) fn correct_wind(&self, law: Law, base: Price) -> Result<Price, Error> {
-        let no_data = Error::NoData { subject: Subject::WindCorrection, date: self.key_date() };
-        wind_correction(law, Region::Other).ok_or(no_data)?;
+    /// `base` corrected by the site quality, and the provision that corrects it.
+    pub(crate) fn correct_wind(&self, law: Law, base: Price) -> Result<(Price, Provision), Error> {
+        let bid = self.key_date();
+        let no_data = Error::NoData { subject: Subject::WindCorrection, date: bid };
+        wind_correction(law, Region::Other, bid).ok_or(no_data)?;
         let quality = self
             .site_quality
             .ok_or(Error::MissingFact { fact: Fact::SiteQuality, basis: wind_value(law) })?;
-        let table = wind_correction(law, quality.region()).ok_or(no_data)?;
+        let (table, provision) = wind_correction(law, quality.region(), bid).ok_or(no_data)?;
         let (factor, scale) = interpolate(table, quality.as_percent()).ok_or(no_data)?;
-        corrected(base.as_ct_per_kwh(), factor, scale)
+        Ok((corrected(base.as_ct_per_kwh(), factor, scale)?, provision))
     }
 }
 

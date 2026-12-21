@@ -6,7 +6,7 @@ weight = 50
 
 ## Was enthält ein Ergebnis?
 
-`Cited<T>` verbindet den Wert mit seiner Rechtsgrundlage. Prüfen Sie vor der Weiterverarbeitung `held()`. Ein Vorbehalt bleibt auch dann relevant, wenn der Betrag berechenbar ist.
+`Cited<T>` verbindet den Wert mit seiner Rechtsgrundlage. Prüfen Sie vor der Weiterverarbeitung `held()`. Ein Vorbehalt bleibt auch dann relevant, wenn der Betrag berechenbar ist. Für negative Preise nennt ihn `Rule::held()`.
 
 {{ <snippet file="ae-value.rs" /> }}
 
@@ -24,7 +24,7 @@ weight = 50
 | `AwaitsStateAid` | Entscheidung über die Genehmigung abwarten |
 | `InvalidRelease` | Zulässigkeit, Gruppenleistung und Aufhebungsdatum nach § 100 Abs. 3a prüfen |
 | `Gap`, `Duplicate`, `Unsorted`, `Misaligned`, `Resolution` | Zeitstempel und Auflösung an der genannten Stelle korrigieren |
-| `InvalidDate`, `InvalidDateText`, `InvalidTime`, `InvalidCapacity` | Datum, Zeitraster oder positive Leistung prüfen |
+| `InvalidDate`, `InvalidDateText`, `InvalidTime`, `InvalidCapacity`, `InvalidSweptArea` | Datum, Zeitraster, positive Leistung oder Rotorfläche prüfen |
 | `InvalidSiteQuality` | Standortgüte als Prozentwert angeben |
 | `Overflow` | Einheit und Größenordnung prüfen |
 

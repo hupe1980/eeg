@@ -9,7 +9,7 @@ weight = 20
 Installieren Sie eeg und die beiden Crates für Dezimalzahlen in Ihrem Rust-Projekt (Rust 1.85 oder neuer).
 
 ```sh
-cargo add eeg@0.5 rust_decimal rust_decimal_macros
+cargo add eeg@0.6 rust_decimal rust_decimal_macros
 ```
 
 Die Dachanlage im Beispiel erhält **7,70 ct/kWh** Einspeisevergütung.

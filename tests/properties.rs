@@ -3,8 +3,9 @@
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
-    CapGroup, ControlTest, Date, Error, Exemptions, Fact, FeedInCap, Fuel, Kilowatt, Law, Plant, Price,
-    QuarterHour, Regime, Region, SiteQuality, SmartMeter, Solar, Status, Technology, Tender,
+    CapGroup, ControlTest, Date, Error, Exemptions, Fact, FeedInCap, Fuel, GridArea, Kilowatt, Law, Plant,
+    Price, QuarterHour, Regime, Region, SiteQuality, SmartMeter, Solar, Status, SweptArea, Technology,
+    Tender, WindPermit,
 };
 use proptest::prelude::*;
 
@@ -400,6 +401,42 @@ proptest! {
             prop_assert!(day > end && (2023..=2032).contains(&day.year()));
             prop_assert!(paid.value().as_ct_per_kwh() <= Decimal::TEN || deduction < Price::ZERO);
             prop_assert_eq!(paid.held().is_some(), day.year() >= 2027 && end.year() >= 2026);
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(400))]
+
+    /// SR-001 (014): § 8 never panics. A limit exists only under EEG 2027 for first-segment solar
+    /// and onshore wind, is lower in a capacity-limited area, is never held, and a missing fact is
+    /// one the intake names.
+    #[test]
+    fn connection_limits_are_total(
+        technology in prop_oneof![Just(Technology::Solar(Solar::Other)), Just(Technology::Solar(Solar::Garden)), Just(Technology::WindOnshore), Just(Technology::Hydro)],
+        (y, m) in (2025i32..2033, 1u8..=12), watts in 1i64..=i64::MAX, area in prop::option::of(1i64..=i64::MAX),
+        permit in prop::option::of(prop::option::of((2024i32..2031, 1u8..=12))),
+    ) {
+        let mut plant = Plant::new(technology, Kilowatt::new(Decimal::new(watts, 3)).unwrap(), Date::ymd(y, m, 1).unwrap());
+        if let Some(area) = area { plant = plant.with_swept_area(SweptArea::square_metres(Decimal::from(area)).unwrap()); }
+        if let Some(permit) = permit {
+            plant = plant.with_wind_permit(permit.map_or(WindPermit::None, |(y, m)| WindPermit::Granted(Date::ymd(y, m, 1).unwrap())));
+        }
+        match (plant.connection_limit(GridArea::Open), plant.connection_limit(GridArea::CapacityLimited)) {
+            (Ok(open), Ok(limited)) => {
+                prop_assert_eq!((open.held(), limited.held()), (None, None));
+                let (open, limited) = (open.value().kilowatts(), limited.value().kilowatts());
+                prop_assert_eq!(open.is_some(), limited.is_some());
+                if let (Some(open), Some(limited)) = (open, limited) {
+                    prop_assert!(limited < open && y >= 2027);
+                    prop_assert!(matches!(technology, Technology::Solar(Solar::Other) | Technology::WindOnshore));
+                }
+            }
+            (Err(Error::MissingFact { fact, .. }), Err(Error::MissingFact { fact: same, .. })) => {
+                prop_assert_eq!(fact, same);
+                prop_assert!(plant.missing_facts().any(|f| f == fact));
+            }
+            other => prop_assert!(false, "{:?}", other),
         }
     }
 }

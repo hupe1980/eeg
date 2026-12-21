@@ -1,7 +1,18 @@
 +++
-title = "Einspeisegrenzen nach § 9"
-description = "Wie viel Leistung darf die Anlage am Netzanschluss einspeisen? Prüfen Sie Begrenzung und Fernsteuerung getrennt. Beides kann gleichzeitig gelten."
+title = "Einspeisegrenzen und Anschlussleistung"
+description = "Wie viel darf die Anlage am Netzanschluss einspeisen? Begrenzung und Fernsteuerung nach § 9 EEG, Anschlussleistung für Freiflächen und Wind nach § 8 EEG 2027."
 weight = 35
+
+[extra]
+search_title = "Einspeisebegrenzung nach § 9 EEG, Anschlussleistung nach § 8 EEG 2027"
+
+[[extra.faq]]
+q = "Wann endet die vorübergehende Begrenzung auf 60 %?"
+a = "Mit der ersten erfolgreichen Testung der Steuerung durch den Netzbetreiber. Der Einbau von Messsystem und Steuerungstechnik genügt nicht."
+
+[[extra.faq]]
+q = "Mit welcher Leistung wird ein neuer Solarpark nach § 8 EEG 2027 angeschlossen?"
+a = "Mit 70 % der installierten Leistung, in kapazitätslimitierten Gebieten mit 50 %. Anlagen mit Gebotstermin oder Inbetriebnahme vor dem 1. Juli 2027 und Dachanlagen sind ausgenommen. Grundlage ist das im Dezember 2026 beschlossene Netzpaket, eine Vorschau."
 +++
 
 `plant.feed_in_cap(tag)` liefert den maximalen Anteil in Prozent und die Pflicht zur Fernsteuerung. `ratio()` liefert den Faktor, etwa 0,6 für 60 %. Ohne festen Anteil kann weiterhin Fernsteuerung vorgeschrieben sein. Die Auswertung beginnt frühestens am 25. Februar 2025 und nie vor Inbetriebnahme.
@@ -46,3 +57,22 @@ Im zweiten Solarsegment bleiben bei 20 bis unter 100 kW desselben Betreibers dau
 {{ <snippet file="caps-2027.rs" /> }}
 
 Der Einbau allein beendet die vorübergehende Begrenzung nicht. Geben Sie den ersten erfolgreichen Test mit `ControlTest::Passed` an. Für zulässige Steckersolargeräte bis 2 kW und 800 VA gelten Ausnahmen. Eine erklärte Nulleinspeisung führt ab dem wirksamen Datum, frühestens ab 2027, auch für ältere Anlagen zu `FeedInCap::ZERO`.
+
+## Anschlussleistung nach § 8 EEG 2027
+
+`plant.connection_limit(gebiet)` liefert die Leistung, die eine neue Anlage am Verknüpfungspunkt höchstens einspeisen darf. Nur in diesem Rahmen besteht nach § 8 Abs. 1 der Anspruch auf Anschluss.
+
+| Anlage | Offenes Gebiet | Kapazitätslimitiertes Gebiet |
+|---|---|---|
+| Solar des ersten Segments (`Solar::Other`), weder Gebot noch Inbetriebnahme vor dem 1. Juli 2027 | 70 % der installierten Leistung | 50 % |
+| Wind an Land | 280 W je m² überstrichener Rotorfläche | 245 W je m² |
+| Dächer, Gartenanlagen, andere Technologien, Anlagen früherer Fassungen | keine | keine |
+
+{{ <snippet file="connection-limit.rs" /> }}
+
+- **Gebiet.** Der Netzbetreiber weist kapazitätslimitierte Gebiete aus (§ 14 Abs. 1d EnWG). `CapacityLimited` gilt, wenn das Gebiet bei der Bestimmung des Verknüpfungspunkts ausgewiesen war und es noch ist.
+- **Wind.** Mit einer BImSchG-Genehmigung vor dem 1. Juli 2027 ist eine Windenergieanlage ausgenommen, wenn Gebotstermin oder Inbetriebnahme vor 2030 liegt. Geben Sie `with_wind_permit` und `with_swept_area` an.
+- **Gemeinsamer Verknüpfungspunkt.** Die Grenzen mehrerer Anlagen werden addiert. § 8 Abs. 1 S. 6 begrenzt die gemeinsame Einspeisung.
+- **§ 9 gilt daneben.** Eine Vereinbarung nach § 8a kann eine andere Grenze festlegen.
+
+Quelle ist das Netzpaket in der Fassung der [BT-Drs. 21/9679](https://dserver.bundestag.de/btd/21/096/2109679.pdf). § 8 steht nicht unter dem Genehmigungsvorbehalt des § 104.

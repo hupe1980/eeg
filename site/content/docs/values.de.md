@@ -14,11 +14,11 @@ Die [Solartabellen](@/docs/solar-rates.de.md) reichen bis August 2014 zurück. S
 
 ## Wind an Land mit Zuschlag
 
-Nach § 36h wird der Zuschlagswert mit dem Korrekturfaktor für die Standortgüte multipliziert. Zwischen zwei Stützstellen wird linear interpoliert. Geben Sie die Güte in Prozent an, etwa 75 für 75 %. In der Südregion gelten teilweise andere Faktoren.
+Nach § 36h wird der Zuschlagswert mit dem Korrekturfaktor für die Standortgüte multipliziert. Zwischen zwei Stützstellen wird linear interpoliert. Geben Sie die Güte in Prozent an, etwa 75 für 75 %. Wie weit die Korrektur nach unten reicht, hängt von der `Region` ab. Nordregion und Mitte-Nord unterscheidet erst die [Vorschau zum EEG 2027](@/docs/eeg-2027.de.md).
 
 {{ <snippet file="values-wind.rs" /> }}
 
-Die Faktoren entsprechen den Stützstellen in § 36h. Unterhalb und oberhalb der Tabelle gilt der jeweilige Randwert. Die Tabelle verwendet den Dezimalpunkt.
+Die Faktoren entsprechen den Stützstellen in § 36h. Unterhalb und oberhalb der Tabelle gilt der jeweilige Randwert. Bei Geboten vor 2029 gilt in der Nordregion die Zeile Mitte-Nord und in Mitte-Nord die Zeile „EEG 2023, elsewhere“ (übriges Bundesgebiet). Die Tabelle verwendet den Dezimalpunkt.
 
 {{ <tables source="values" marker="wind" /> }}
 

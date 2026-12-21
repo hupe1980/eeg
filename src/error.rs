@@ -49,6 +49,8 @@ pub enum Error {
     InvalidSiteQuality,
     /// A capacity of zero or less.
     InvalidCapacity,
+    /// A rotor area or diameter of zero or less.
+    InvalidSweptArea,
     /// The release claimed under § 100 Abs. 3a EEG 2023 lies outside its size or date limits.
     InvalidRelease {
         /// Asserted effective date.
@@ -94,18 +96,15 @@ pub enum Error {
 pub enum Subject {
     /// Statutory solar values for commissioning before 2014-08-01.
     SolarValue,
-    /// The Mieterstromzuschlag for commissioning before 2021-01-01 or from 2027-01-01 (§ 48a
-    /// EEG 2027 is rewritten and not built).
+    /// The Mieterstromzuschlag for commissioning before 2021-01-01.
     TenantSupplement,
     /// The feed-in tariff before EEG 2014, under EEG 2014 for anything but the statutory solar
     /// value, and the Ausfallvergütung before EEG 2017.
     Tariff,
-    /// The end of support of plants commissioned before 2014-08-01, of tendered plants other
-    /// than solar and onshore wind from EEG 2017 on, and of tendered onshore wind under EEG 2027
-    /// (§ 36i rewritten).
+    /// The end of support of tendered plants other than solar and onshore wind, of those bid
+    /// under EEG 2014, and of hydropower commissioned before 2014-08-01.
     SupportPeriod,
-    /// The § 36h correction of onshore wind awards under a law before EEG 2017 or under EEG 2027
-    /// (§ 36h rewritten).
+    /// The § 36h correction of onshore wind awards under a law before EEG 2017.
     WindCorrection,
     /// Statutory onshore wind outside the ordinary § 46 calculation in 2025 and 2026.
     StatutoryWind,
@@ -138,6 +137,11 @@ pub enum Fact {
     /// The site quality (Gütefaktor) of an onshore wind plant:
     /// [`Plant::with_site_quality`](crate::Plant::with_site_quality).
     SiteQuality,
+    /// The rotor's swept area: [`Plant::with_swept_area`](crate::Plant::with_swept_area).
+    SweptArea,
+    /// Whether and when a turbine got its BImSchG permit:
+    /// [`Plant::with_wind_permit`](crate::Plant::with_wind_permit).
+    WindPermit,
     /// The award (Zuschlag) of a tendered plant, its date and value:
     /// [`Tender::awarded`](crate::Tender::awarded).
     Award,
@@ -158,17 +162,15 @@ impl fmt::Display for Subject {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Subject::SolarValue => "statutory solar values before 2014-08-01",
-            Subject::TenantSupplement => {
-                "tenant supplements (Mieterstromzuschlag) before 2021-01-01 or under EEG 2027"
-            }
+            Subject::TenantSupplement => "tenant supplements (Mieterstromzuschlag) before 2021-01-01",
             Subject::Tariff => {
                 "tariffs under EEG 2014 and earlier, except the feed-in tariff of the statutory solar value since 2014-08-01"
             }
             Subject::SupportPeriod => {
-                "the end of support before EEG 2014, of tendered plants other than solar and onshore wind from EEG 2017, or of tendered onshore wind under EEG 2027"
+                "the end of support of tendered plants other than solar and onshore wind, of bids under EEG 2014, or of hydropower before 2014-08-01"
             }
             Subject::StatutoryWind => "§ 46 values are available for conventional onshore turbines above 50 kW commissioned in 2025 or 2026",
-            Subject::WindCorrection => "the correction factor of onshore wind awards before EEG 2017 or under EEG 2027",
+            Subject::WindCorrection => "the correction factor of onshore wind awards before EEG 2017",
             Subject::IntradayReferencePrice => {
                 "§ 51 for bids and plants after 2029-12-31: the intraday reference price awaits its ordinance (§ 88e EEG 2027)"
             }
@@ -186,6 +188,8 @@ impl fmt::Display for Fact {
             Fact::ApplicableValue => "the anzulegender Wert",
             Fact::StatutoryWind => "eligibility for § 46 and whether the turbine is airborne",
             Fact::SiteQuality => "the site quality (Gütefaktor)",
+            Fact::SweptArea => "the rotor's swept area",
+            Fact::WindPermit => "whether and when the turbine got its BImSchG permit",
             Fact::Award => "the award (Zuschlag): its date and value",
             Fact::LegacyControl => "the solar site's 70 % limit, remote control or effective release date",
             Fact::ControlTest => "whether and when the control path was first tested successfully",
@@ -215,6 +219,7 @@ impl fmt::Display for Error {
                 f,
                 "invalid release on {date} under § 100 Abs. 3a EEG 2023 (at most 7 kW, 2023-01-01 through 2025-02-25)"
             ),
+            Error::InvalidSweptArea => f.write_str("swept area and rotor diameter must be greater than zero"),
             Error::InvalidCapacity => f.write_str("capacity must be greater than zero"),
             Error::InvalidTime { seconds } => {
                 write!(f, "not a quarter-hour boundary in 1900 – 2200: {seconds} s since the epoch")

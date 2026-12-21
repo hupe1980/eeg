@@ -1,6 +1,6 @@
 [package]
 name = "eeg"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.85"
 description = "German renewable energy support (EEG) in Rust. Calculate feed-in tariffs, market premiums, negative-price periods and export limits with statutory citations. Exact decimals, no_std. EEG 2027 preview."

@@ -114,7 +114,12 @@ text = "From 2027 a plant of 200 kW or more with an award or in direct marketing
 [[extra.terms]]
 term = "Südregion"
 en = "southern region"
-text = "The districts listed in Anlage 5 EEG 2023. Onshore wind awards there are corrected down to a site quality of 50 % instead of 60 %. eeg: `Region::South`."
+text = "The districts listed in Anlage 5 EEG 2023. Onshore wind awards there are corrected down to a site quality of 50 % instead of 60 %. EEG 2027 adds the Nordregion and Mitte-Nord, with higher floors. eeg: `Region`."
+
+[[extra.terms]]
+term = "systemdienliche Anschlussleistung"
+en = "connection limit"
+text = "The feed-in a new plant may claim at its connection point under § 8 EEG 2027: 70 % or 50 % of the capacity of ground-mounted solar, 280 or 245 W per m² of swept area for onshore wind. eeg: `Plant::connection_limit`, `GridArea`."
 
 [[extra.terms]]
 term = "Teileinspeisung, Volleinspeisung"

@@ -84,16 +84,17 @@ impl Plant {
     ///   does not say whether the first day counts; the crate reads commissioning as an event
     ///   within a day, so the period ends with the day of the same date 20 years later (§§ 187
     ///   Abs. 1, 188 Abs. 2 BGB).
-    /// - For tendered onshore wind the 20 years start at the latest 30 months after the award was
-    ///   announced, even if the plant is commissioned later (§ 36i).
+    /// - For tendered onshore wind the 20 years start at the latest 36 months after the award was
+    ///   announced, even if the plant is commissioned later (§ 36i EEG 2027); 30 months for an
+    ///   award whose 30 months had run out before 2027 (§ 100 Abs. 8 EEG 2027, a preview).
     ///
     /// - Before 2014-08-01 the 20 years run past the commissioning year under the plant's own law
     ///   (§ 9 Abs. 1 EEG 2000, § 12 Abs. 3 EEG 2004, § 21 Abs. 2 EEG 2009 and EEG 2012); a plant
     ///   commissioned before 2000-04-01 counts as commissioned in 2000 and ends on 2020-12-31.
     ///
-    /// Other tendered plants (biomass has 10, 12 or 20 years; offshore wind follows the WindSeeG),
-    /// tendered onshore wind under EEG 2027 (§ 36i rewritten) and hydropower before 2014-08-01
-    /// get [`Error::NoData`]. Under EEG 2027 the answer is held by § 104 Abs. 1.
+    /// Other tendered plants (biomass has 10, 12 or 20 years; offshore wind follows the WindSeeG)
+    /// and hydropower before 2014-08-01 get [`Error::NoData`]. Under EEG 2027 the answer is held
+    /// by § 104 Abs. 1.
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Solar};
@@ -127,18 +128,24 @@ impl Plant {
             (None, _) => {
                 Ok(held(Cited::new(Date::ymd(self.commissioned.year() + SUPPORT_YEARS, 12, 31)?, basis)))
             }
-            // § 36i EEG 2027 is rewritten and not built.
-            (Some(_), Technology::WindOnshore) if law == Law::Eeg2027 => Err(no_data),
             (Some(_), _) if law == Law::Eeg2014 => Err(no_data),
             (Some(_), Technology::Solar(_)) => Ok(held(Cited::new(years(self.commissioned)?, basis))),
             (Some(Tender { award, .. }), Technology::WindOnshore) => {
                 let award = award.ok_or(Error::MissingFact { fact: Fact::Award, basis: wind_start(law) })?;
-                let latest = award.date.add_months(WIND_START_MONTHS)?;
-                if latest < self.commissioned {
-                    Ok(Cited::new(years(latest)?, basis.with(wind_start(law))))
+                // The start, and what sets it if the months of the plant's own law had run out.
+                let thirty = award.date.add_months(WIND_START_MONTHS)?;
+                let (latest, basis) = if law == Law::Eeg2027 {
+                    let latest = award.date.add_months(WIND_START_MONTHS_2027)?;
+                    (latest, if latest < self.commissioned { basis.with(wind_start(law)) } else { basis })
+                } else if thirty >= self.commissioned {
+                    (thirty, basis)
+                } else if thirty < EEG2027_FROM {
+                    (thirty, basis.with(wind_start(law)))
                 } else {
-                    Ok(Cited::new(years(self.commissioned)?, basis))
-                }
+                    let latest = award.date.add_months(WIND_START_MONTHS_2027)?;
+                    (latest, basis.with(wind_start(Law::Eeg2027)).with(P27_100_8))
+                };
+                Ok(held(Cited::new(years(latest.min(self.commissioned))?, basis)))
             }
             _ => Err(no_data),
         }

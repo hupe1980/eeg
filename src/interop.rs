@@ -9,13 +9,22 @@ mod serde_impls {
     use serde::ser::{SerializeStruct, Serializer};
     use serde::{Deserialize, Serialize};
 
-    use crate::{Basis, Cited, Date, Price, Provision, QuarterHour};
+    use crate::{Basis, Cited, Date, Kilowatt, Price, Provision, QuarterHour};
 
     /// `{"ct_per_kwh": "8.10"}`: the unit travels with the number.
     impl Serialize for Price {
         fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
             let mut st = s.serialize_struct("Price", 1)?;
             st.serialize_field("ct_per_kwh", &self.as_ct_per_kwh())?;
+            st.end()
+        }
+    }
+
+    /// `{"kw": "700"}`.
+    impl Serialize for Kilowatt {
+        fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+            let mut st = s.serialize_struct("Kilowatt", 1)?;
+            st.serialize_field("kw", &self.get())?;
             st.end()
         }
     }

@@ -216,8 +216,8 @@ impl Plant {
             if self.technology == Technology::WindOnshore {
                 let law =
                     law.ok_or(Error::NoData { subject: Subject::WindCorrection, date: self.key_date() })?;
-                let value = self.correct_wind(law, award.value)?;
-                return Ok(Cited::new(value, basis.with(wind_value(law))));
+                let (value, correction) = self.correct_wind(law, award.value)?;
+                return Ok(Cited::new(value, basis.with(correction)));
             }
             return Ok(Cited::new(award.value, basis));
         }
@@ -227,8 +227,8 @@ impl Plant {
                     || statutory_wind_reference(self.commissioned.year()).is_some() =>
             {
                 let reference = self.wind_reference()?;
-                let value = self.correct_wind(Law::Eeg2023, reference.value().value)?;
-                Ok(Cited::new(value, reference.basis().with(wind_value(Law::Eeg2023))))
+                let (value, correction) = self.correct_wind(Law::Eeg2023, reference.value().value)?;
+                Ok(Cited::new(value, reference.basis().with(correction)))
             }
             Technology::Solar(kind) if law == Some(Law::Eeg2027) => self.solar_2027(kind, day),
             Technology::Solar(kind) => Ok(self.banded(self.solar_rate(kind)?, Decimal::ZERO)),
@@ -605,10 +605,14 @@ impl Plant {
     /// The Mieterstromzuschlag (§ 48a): paid on top, per kWh delivered to tenants in the building
     /// or its quarter without passing through a grid (§ 21 Abs. 3).
     ///
-    /// For solar on, at or in a building commissioned 2021-01-01 – 2026-12-31, up to 100 kW until 2022
+    /// For solar on, at or in a building commissioned from 2021-01-01, up to 100 kW until 2022
     /// and up to 1 MW from 2023, with the degression, blending and grouping of
-    /// [`Plant::applicable_value`]. Other plants get [`Error::NotEntitled`], among them those with
-    /// full feed-in, which deliver nothing on site; earlier plants get [`Error::NoData`].
+    /// [`Plant::applicable_value`]. EEG 2027 continues the chain and pays larger plants for the
+    /// share of 1 MW in their capacity (§ 48a S. 2): the answer is then the rate per kWh of the
+    /// whole delivery. Held by § 104 Abs. 1.
+    ///
+    /// Other plants get [`Error::NotEntitled`], among them those with full feed-in, which deliver
+    /// nothing on site; earlier plants get [`Error::NoData`].
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Solar};
@@ -626,10 +630,10 @@ impl Plant {
             // § 21 Abs. 3, which comes first in either law.
             return Err(Error::NotEntitled { basis: rate.basis[0] });
         }
-        if !self.within(rate) {
+        if !self.eeg2027() && !self.within(rate) {
             return Err(Error::NotEntitled { basis: rate.beyond });
         }
-        Ok(self.banded(rate, Decimal::ZERO))
+        Ok(self.banded(rate, Decimal::ZERO).held_by(self.hold()))
     }
 
     /// The rate of this plant's capacity: each band less the deduction, degressed to
@@ -664,8 +668,12 @@ impl Plant {
             basis = basis.with(grouping(law));
         }
         let mut value = last;
-        if touched > 1 {
-            basis = basis.with(blending(law));
+        // Capacity above the last band earns nothing, and dilutes the rate of the whole.
+        let beyond = upper > from;
+        if touched > 1 || beyond {
+            if touched > 1 {
+                basis = basis.with(blending(law));
+            }
             value = weighted / (upper - lower);
             if value.scale() < 2 {
                 value.rescale(2);
@@ -684,7 +692,8 @@ impl Plant {
     /// Which market value the premium is computed on: the monthly value for plants
     /// commissioned before 2023 or awarded before 2023, the annual value for the others; the
     /// technology's series for solar and wind, the plain spot mean for the rest (Anlage 1 Nr. 2,
-    /// applied to every plant from 2025 by § 100 Abs. 43; Anlage 1 Nr. 2 EEG 2027).
+    /// applied to every plant from 2025 by § 100 Abs. 43; Anlage 1 Nr. 2 EEG 2027, held by
+    /// § 104 Abs. 1).
     pub fn market_value_basis(&self) -> Result<Cited<MarketValueBasis>, Error> {
         let anlage = if self.eeg2027() { P27_ANLAGE1_2 } else { P23_ANLAGE1_2 };
         let monthly = self.commissioned < EEG2023_FROM
@@ -707,7 +716,7 @@ impl Plant {
         } else {
             Basis::from_slice(&[anlage])
         };
-        Ok(Cited::new(MarketValueBasis { period, series }, basis))
+        Ok(Cited::new(MarketValueBasis { period, series }, basis).held_by(self.hold()))
     }
 
     /// The Marktprämie for electricity fed in on `day` at a market value: the anzulegender Wert

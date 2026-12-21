@@ -1,10 +1,10 @@
 +++
-title = "Feed-in caps under § 9"
-description = "Check the 70%, 60% and proposed 50% solar export limits by commissioning date, capacity and control test."
+title = "Feed-in caps and connection limits"
+description = "Check the 70%, 60% and proposed 50% solar export limits of § 9 EEG, and size the grid connection of ground-mounted solar and wind under § 8 EEG 2027."
 weight = 35
 
 [extra]
-search_title = "§ 9 EEG solar feed-in caps and remote control"
+search_title = "§ 9 EEG feed-in caps, § 8 EEG 2027 connection limits"
 
 [[extra.faq]]
 q = "When does the temporary 60% limit end?"
@@ -13,6 +13,10 @@ a = "On the first successful control test by the grid operator. Installing the s
 [[extra.faq]]
 q = "Does a 7 kW solar installation automatically lose its 70% limit?"
 a = "No. The combined site capacity, eligibility under the earlier rule and effective removal after prior notice all matter. The last qualifying date in this reading is 25 February 2025."
+
+[[extra.faq]]
+q = "How much of its capacity may a new solar park connect under § 8 EEG 2027?"
+a = "70% of installed capacity, or 50% in an area the grid operator has designated as capacity-limited. Plants bid or commissioned before 1 July 2027 and rooftop systems have no such limit. The rule is a preview of the grid package adopted in December 2026."
 +++
 
 `plant.feed_in_cap(day)` answers how much a plant may feed in at its grid connection point on a
@@ -111,10 +115,33 @@ pre-2012 solar and other earlier cohorts return `Error::NoData` for `Subject::Fe
 In the 2027 preview a zero-feed-in declaration overrides these rules from its effective
 date, at the earliest 1 January 2027, regardless of plant age (§ 100 Abs. 10).
 
+## Connection limits (§ 8 EEG 2027)
+
+`plant.connection_limit(area)` answers how much a new plant may feed in at its connection point.
+Under § 8 Abs. 1 the operator can claim the connection only within this limit:
+
+| Plant | Open area | Capacity-limited area |
+|---|---|---|
+| first-segment solar (`Solar::Other`), neither bid nor commissioned before 1 July 2027 | 70 % of its capacity | 50 % |
+| onshore wind | 280 W per m² of swept area | 245 W per m² |
+| roofs, garden plants, other technologies, plants of earlier laws | none | none |
+
+{{ <snippet file="connection-limit.rs" /> }}
+
+- **Area.** The grid operator designates capacity-limited areas (§ 14 Abs. 1d EnWG). Pass
+  `CapacityLimited` if the area was designated when the connection point was determined and
+  still is.
+- **Wind.** A turbine with a BImSchG permit from before 1 July 2027 is exempt if it is bid or
+  commissioned before 2030. State `with_wind_permit` and `with_swept_area`.
+- **One connection point.** Several plants share the sum of their limits: § 8 Abs. 1 S. 6 limits
+  the joint feed-in.
+- **§ 9 applies as well.** An agreement under § 8a can set another limit.
+
 ## Source
 
 § 9 EEG 2023 and its § 100 Abs. 3b as amended by the law of 21 February 2025 ([BGBl. 2025 I Nr. 51, pp. 17–18](https://www.recht.bund.de/bgbl/1/2025/51/regelungstext.pdf?__blob=publicationFile&v=3#page=17)).
 § 9, § 3 Nr. 36b and 41b and § 100 Abs. 1 and 10 EEG 2027 as passed by the Bundestag on 10 December 2026
 ([BT-Drs. 21/9691](https://dserver.bundestag.de/btd/21/096/2109691.pdf), the committee's version).
-§ 9 is not among the provisions that wait for EU state-aid approval (§ 104); the
+§ 8 EEG 2027 from the grid package ([BT-Drs. 21/9679](https://dserver.bundestag.de/btd/21/096/2109679.pdf)).
+§§ 8 and 9 are not among the provisions that wait for EU state-aid approval (§ 104); the
 [payments](@/docs/eeg-2027.md) are, and are marked held.

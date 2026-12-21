@@ -20,7 +20,7 @@ under the Renewable Energy Sources Act (EEG). Each payment result cites its lega
 Add eeg and the decimal crates used by the example to your Rust project.
 
 ```sh
-cargo add eeg@0.5 rust_decimal rust_decimal_macros
+cargo add eeg@0.6 rust_decimal rust_decimal_macros
 ```
 
 ```rust
@@ -59,6 +59,16 @@ From the repository, try `cargo run --example rate -- --kw 9.8 --since 2026-08-1
 | [`feed_in_cap`](examples/feed_in_cap.rs) | Export limits for 2018, 2025 and 2027 roofs |
 | [`eeg_2027`](examples/eeg_2027.rs) | Proposed payments and post-support claims |
 
+## Status
+
+The API can change before 1.0. [Coverage and verification](https://hupe1980.github.io/eeg/docs/coverage/)
+lists what is computed, how each rule is checked, how disputed cases are read and what is refused.
+
+| Edition | Use |
+|---|---|
+| Up to EEG 2023 | Law in force. Solar rates and § 51 periods are compared with official publications |
+| EEG 2027 | Modelling only until promulgation. Payments also wait for EU approval: check `Cited::held()` |
+
 ## Integration
 
 - **Runtime.** Rust 1.85+, `no_std`, no allocation, clock or I/O. The only required direct
@@ -70,6 +80,9 @@ From the repository, try `cargo run --example rate -- --kw 9.8 --since 2026-08-1
 - **Export limits.** [§ 9](https://hupe1980.github.io/eeg/docs/feed-in-caps/) covers grid-feeding
   solar since 2012 and other supported cohorts for days from 25 February 2025. For older
   solar, `LegacyControl` states the actual 70% limit, remote control or effective removal.
+- **Grid connection.** `connection_limit` gives the feed-in a new ground-mounted solar plant or
+  turbine may be connected for under [§ 8 EEG 2027](https://hupe1980.github.io/eeg/docs/feed-in-caps/#connection-limits-ss-8-eeg-2027)
+  ([BT-Drs. 21/9679](https://dserver.bundestag.de/btd/21/096/2109679.pdf)).
 - **Wind and post-support payments.** See [statutory wind values](https://hupe1980.github.io/eeg/docs/values/#statutory-onshore-wind)
   and [annual deductions](https://hupe1980.github.io/eeg/docs/eeg-2027/#post-support-plants).
 

@@ -7,7 +7,7 @@ Guidance for coding agents (and people) working on `eeg`.
 The rules of the German Renewable Energy Sources Act (EEG) as a `no_std` Rust library: § 51
 negative prices in every version, § 51b, solar values since 08/2014, § 36h onshore wind awards, § 53
 deductions, § 48a, the market premium, the support period back to EEG 2000, § 51a, the
-pass-through of post-support plants, § 9 feed-in caps (solar since 2012, EEG 2023 since 25.02.2025, EEG 2027), and
+pass-through of post-support plants, § 8 connection limits (EEG 2027), § 9 feed-in caps (solar since 2012, EEG 2023 since 25.02.2025, EEG 2027), and
 the EEG 2027 payments (held until EU approval). One crate, one dependency (`rust_decimal`).
 
 | Path | What |
@@ -20,6 +20,7 @@ the EEG 2027 payments (held until EU approval). One crate, one dependency (`rust
 | `RELEASE.toml`, `tools/release.py` | publication evidence, independent approval scope and candidate verification |
 | `src/value.rs` | values, § 36h, deductions, § 48a, market value basis, premium; EEG 2027 pass-through and refinancing contribution |
 | `src/feed_in.rs` | § 9 including earlier solar cohorts: `LegacyControl`, `FeedInCap`, `ControlTest`, `CapGroup` |
+| `src/connection.rs` | § 8 EEG 2027: `GridArea`, `ConnectionLimit` |
 | `src/data.rs` | every table, cut-off date and provision — a new publication changes this file |
 | `src/exact.rs` | sums of decimals without rounding on the way |
 | `src/provision.rs`, `src/error.rs` | citations; the one error type |
@@ -29,7 +30,8 @@ the EEG 2027 payments (held until EU approval). One crate, one dependency (`rust
 | `tests/exact.rs` | sums of extreme decimals in every order against a digit-by-digit sum |
 | `tests/negative_prices.rs` | worked cases for each version and the edge cases |
 | `tests/support.rs` | support periods and the § 51a extension |
-| `tests/payments_2027.rs` | EEG 2027 payments: the roof table by year, § 49, § 48 Abs. 2a, sale options, Anlage 1, § 51, § 104; post-support plants; support before 2014 |
+| `tests/payments_2027.rs` | EEG 2027 payments: the roof table by year, § 49, § 48 Abs. 2a, sale options, Anlage 1, § 51; post-support plants; support before 2014 |
+| `tests/eeg_2027_completion.rs` | § 8, §§ 36h, 36i, 48a EEG 2027 and the exact scope of § 104 |
 | `tests/feed_in.rs` | § 9 EEG 2027 and EEG 2023, row by row, both sides of 7/20/25/30 kW, 100 kW, 2025-02-25 and the control test |
 | `tests/properties.rs`, `tests/display.rs` | no panics, monotonicity, windows; every message |
 | `tests/data/` | the replay fixtures with `refresh.py`, the rate archive with `bnetza/extract.py`, their `NOTICE` |

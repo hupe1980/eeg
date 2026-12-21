@@ -43,7 +43,7 @@ Das Vorzeichen des ungerundeten Mittels der vier Viertelstunden entscheidet. Sel
 
 ## Wann endet die Förderung?
 
-Bei gesetzlichen Werten endet die reguläre Förderung in der Regel am 31. Dezember des zwanzigsten Jahres nach der Inbetriebnahme. Für bezuschlagte Solar- und Windanlagen an Land gilt regelmäßig eine taggenaue Frist von 20 Jahren. Bei später Inbetriebnahme von Windanlagen kann die Frist bereits 30 Monate nach dem Zuschlag beginnen.
+Bei gesetzlichen Werten endet die reguläre Förderung in der Regel am 31. Dezember des zwanzigsten Jahres nach der Inbetriebnahme. Für bezuschlagte Solar- und Windanlagen an Land gilt regelmäßig eine taggenaue Frist von 20 Jahren. Bei später Inbetriebnahme von Windanlagen kann die Frist bereits 30 Monate nach dem Zuschlag beginnen. Liefen diese am 1. Januar 2027 noch, sind es 36 Monate ([Vorschau](@/docs/eeg-2027.de.md)).
 
 {{ <snippet file="np-support.rs" /> }}
 

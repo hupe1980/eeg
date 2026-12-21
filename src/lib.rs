@@ -4,7 +4,8 @@
 //! [English guide](https://hupe1980.github.io/eeg/docs/) · [Deutsch](https://hupe1980.github.io/eeg/de/docs/)
 //!
 //! The [EEG 2027 preview](https://dserver.bundestag.de/btd/21/096/2109691.pdf) models
-//! the Bundestag text for simulation only. [`Cited::held`] identifies approval conditions.
+//! the Bundestag text for simulation only, [§ 8](https://dserver.bundestag.de/btd/21/096/2109679.pdf)
+//! included. [`Cited::held`] and [`Rule::held`] identify approval conditions.
 //! An absent hold alone does not establish entitlement.
 //!
 //! | Task | Start with |
@@ -17,13 +18,14 @@
 //! | Check post-support payments | [`AnnualDeduction::on`], [`Plant::post_support_tariff`] |
 //! | Find the last day of support | [`Plant::support_end`], [`Plant::extension`] |
 //! | Check export limits and remote control | [`Plant::feed_in_cap`] |
+//! | Size a grid connection (§ 8 EEG 2027) | [`Plant::connection_limit`] |
 //! | Model EEG 2027 payments | [`Plant::pass_through`], [`Plant::refinancing_contribution`] |
 //!
 //! # Example
 //!
 //! A positive quarter hour can still be part of a negative hour under § 51.
 //!
-//! The example uses `cargo add eeg@0.5 rust_decimal rust_decimal_macros`.
+//! The example uses `cargo add eeg@0.6 rust_decimal rust_decimal_macros`.
 //!
 //! ```
 //! use eeg::{Date, Kilowatt, Plant, Price, QuarterHour, Solar, Status};
@@ -75,6 +77,7 @@
 #![deny(missing_docs)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod connection;
 mod data;
 mod error;
 mod exact;
@@ -89,11 +92,13 @@ mod unit;
 mod value;
 mod wind;
 
+pub use connection::{ConnectionLimit, GridArea};
 pub use error::{Error, Fact, Subject};
 pub use feed_in::{CapGroup, ControlTest, FeedInCap, LegacyControl};
 pub use negative_prices::{Classification, Exemptions, Granularity, Regime, Rule, Run, Status};
 pub use plant::{
-    Award, Fuel, Plant, Region, SiteQuality, SmartMeter, Solar, StatutoryWind, Technology, Tender, Version,
+    Award, Fuel, Plant, Region, SiteQuality, SmartMeter, Solar, StatutoryWind, SweptArea, Technology, Tender,
+    Version, WindPermit,
 };
 pub use provision::{Basis, Cited, Law, Provision};
 pub use support::Extension;
@@ -124,7 +129,7 @@ mod site_snippets {
     }
     snippets! {
         AeFacts = "ae-facts.rs", AeValue = "ae-value.rs", CapsLegacy = "caps-legacy.rs", Caps2023 = "caps-2023.rs",
-        Caps2027 = "caps-2027.rs", Eeg2027PostSupport = "eeg2027-post-support.rs",
+        Caps2027 = "caps-2027.rs", ConnectionLimit = "connection-limit.rs", Eeg2027PostSupport = "eeg2027-post-support.rs",
         Eeg2027Roof = "eeg2027-roof.rs", GsMonth = "gs-month.rs", GsPlant = "gs-plant.rs",
         GsPremium = "gs-premium.rs", GsQuarterHour = "gs-quarter-hour.rs", GsValues = "gs-values.rs",
         GsWind = "gs-wind.rs", HomeRule = "home-rule.rs", HomeValue = "home-value.rs",

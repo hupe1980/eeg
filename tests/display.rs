@@ -84,7 +84,7 @@ fn rules_cite_the_paragraph_of_the_day() {
 fn every_error_names_what_to_fix() {
     let q = QuarterHour::start_of(d(2026, 3, 1)) + 41;
     let p = eeg::Provision { law: eeg::Law::Eeg2023, fassung: None, para: "§ 51 Abs. 2 Nr. 1" };
-    let cases: [(Error, &str); 16] = [
+    let cases: [(Error, &str); 19] = [
         (
             Error::NoData { subject: Subject::IntradayReferencePrice, date: d(2030, 1, 1) },
             "no data for 2030-01-01: § 51 for bids and plants after 2029-12-31: the intraday reference price awaits its ordinance (§ 88e EEG 2027)",
@@ -95,7 +95,7 @@ fn every_error_names_what_to_fix() {
         ),
         (
             Error::NoData { subject: Subject::TenantSupplement, date: d(2020, 12, 31) },
-            "no data for 2020-12-31: tenant supplements (Mieterstromzuschlag) before 2021-01-01 or under EEG 2027",
+            "no data for 2020-12-31: tenant supplements (Mieterstromzuschlag) before 2021-01-01",
         ),
         (
             Error::NoData { subject: Subject::Tariff, date: d(2015, 6, 1) },
@@ -119,6 +119,15 @@ fn every_error_names_what_to_fix() {
         ),
         (Error::NotEntitled { basis: p }, "not entitled under § 51 Abs. 2 Nr. 1 EEG 2023"),
         (Error::InvalidDate { year: 2025, month: 2, day: 29 }, "not a date in 1900 – 2200: 2025-02-29"),
+        (Error::InvalidSweptArea, "swept area and rotor diameter must be greater than zero"),
+        (
+            Error::MissingFact { fact: Fact::SweptArea, basis: p },
+            "§ 51 Abs. 2 Nr. 1 EEG 2023 needs a fact not stated: the rotor's swept area",
+        ),
+        (
+            Error::MissingFact { fact: Fact::WindPermit, basis: p },
+            "§ 51 Abs. 2 Nr. 1 EEG 2023 needs a fact not stated: whether and when the turbine got its BImSchG permit",
+        ),
         (Error::InvalidCapacity, "capacity must be greater than zero"),
         (
             Error::InvalidTime { seconds: 7 },
@@ -165,11 +174,11 @@ fn every_error_names_what_to_fix() {
     );
     assert_eq!(
         Error::NoData { subject: Subject::SupportPeriod, date: d(2012, 6, 1) }.to_string(),
-        "no data for 2012-06-01: the end of support before EEG 2014, of tendered plants other than solar and onshore wind from EEG 2017, or of tendered onshore wind under EEG 2027"
+        "no data for 2012-06-01: the end of support of tendered plants other than solar and onshore wind, of bids under EEG 2014, or of hydropower before 2014-08-01"
     );
     assert_eq!(
         Error::NoData { subject: Subject::WindCorrection, date: d(2016, 6, 1) }.to_string(),
-        "no data for 2016-06-01: the correction factor of onshore wind awards before EEG 2017 or under EEG 2027"
+        "no data for 2016-06-01: the correction factor of onshore wind awards before EEG 2017"
     );
     assert_eq!(
         Error::NoData { subject: Subject::FeedInCap, date: d(2024, 6, 1) }.to_string(),
@@ -293,6 +302,11 @@ fn every_answer_serialises() {
     assert_eq!(
         json(serde_json::to_string(&plant.support_end().unwrap())),
         r#"{"value":"2043-12-31","basis":["§ 25 Abs. 1 EEG 2023"]}"#
+    );
+    let park = Plant::solar(Solar::Other, Kilowatt::new(dec!(1000)).unwrap(), d(2027, 7, 1));
+    assert_eq!(
+        json(serde_json::to_string(&park.connection_limit(eeg::GridArea::Open).unwrap())),
+        r#"{"value":{"Max":{"kw":"700"}},"basis":["§ 8 Abs. 1 S. 4 Nr. 1 EEG 2027"]}"#
     );
     let start = QuarterHour::start_of(day);
     let prices: Vec<_> = (0..8).map(|i| (start + i, Price::ct_per_kwh(dec!(-1)))).collect();

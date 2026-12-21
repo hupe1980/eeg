@@ -71,8 +71,14 @@ depends on the **site quality** (Gütefaktor): the site's yield in percent of th
 | EEG 2021 | 1.35 | 1.35 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
 | EEG 2023, Südregion | 1.55 | 1.42 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
 | EEG 2023, elsewhere | 1.42 | 1.42 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
+| EEG 2027, Nordregion | 1.16 | 1.16 | 1.16 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
+| EEG 2027, Mitte-Nord | 1.29 | 1.29 | 1.29 | 1.16 | 1.07 | 1.00 | 0.94 | 0.89 | 0.85 | 0.81 | 0.79 |
 
 <!-- wind:end -->
+
+In the [EEG 2027 preview](@/docs/eeg-2027.md) the Südregion and the rest keep the rows of EEG 2023. Bids before
+2029 take the Mitte-Nord row in the Nordregion and the row "elsewhere" in Mitte-Nord. Anlage 4
+EEG 2027 lists the districts of each `Region`.
 
 Between two values the factor is interpolated; beyond the ends it stays. The result is rounded to
 two places. Without a site quality the value is `Error::MissingFact`: the bare award would be wrong
@@ -113,7 +119,7 @@ for three months in a row and six in a calendar year (§ 21 Abs. 1); counting th
 
 `tenant_supplement()` is the supplement for solar electricity delivered to tenants in the building
 or its quarter without passing through a grid (§ 21 Abs. 3, § 48a). It is paid per kWh delivered, next to
-the feed-in tariff or premium on the rest. Building plants commissioned from 2021 get it, up to 100 kW until 2022 and up to 1 MW since,
+the feed-in tariff or premium on the rest. Building plants commissioned from 2021 get it, up to 100 kW until 2022 and up to 1 MW from 2023 (from 2027 larger ones for their share of 1 MW),
 with the same degression, bands and grouping as the value; the
 [rates](@/docs/solar-rates.md) list every period. Plants with full feed-in deliver nothing on site
 and are refused.

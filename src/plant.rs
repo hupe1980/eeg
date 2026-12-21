@@ -4,6 +4,7 @@ use core::fmt;
 
 use rust_decimal::Decimal;
 
+use crate::connection::GridArea;
 use crate::data::*;
 use crate::feed_in::{CapGroup, ControlTest, LegacyControl};
 use crate::provision::Provision;
@@ -152,14 +153,71 @@ pub enum StatutoryWind {
     Airborne,
 }
 
-/// Whether a site lies in the Südregion (§ 3 Nr. 43c, Anlage 5 EEG 2023).
+/// The region of an onshore wind site: how far down § 36h corrects its award. The districts are
+/// listed in Anlage 5 EEG 2023 (Südregion) and Anlage 4 EEG 2027 (all three).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[doc(alias = "Südregion")]
 pub enum Region {
-    /// In the Südregion: § 36h EEG 2023 corrects down to 50 %.
+    /// The Nordregion of EEG 2027: down to 80 %, for bids before 2029 to 70 %. Under earlier
+    /// laws the same as [`Region::Other`].
+    #[doc(alias = "Nordregion")]
+    North,
+    /// The Region Mitte-Nord of EEG 2027: down to 70 %, for bids before 2029 to 60 %. Under
+    /// earlier laws the same as [`Region::Other`].
+    #[doc(alias = "Region Mitte-Nord")]
+    CentreNorth,
+    /// The Südregion: down to 50 % from EEG 2023.
+    #[doc(alias = "Südregion")]
     South,
-    /// Elsewhere: it corrects down to 60 %.
+    /// Elsewhere: down to 60 %.
     Other,
+}
+
+/// The area a turbine's rotor sweeps, in m²: § 8 Abs. 1 EEG 2027 limits onshore wind by it.
+///
+/// ```
+/// use eeg::SweptArea;
+/// use rust_decimal_macros::dec;
+/// let stated = SweptArea::square_metres(dec!(20106))?;
+/// let derived = SweptArea::from_rotor_diameter(dec!(160))?;
+/// assert_eq!(derived.get().round(), stated.get());
+/// # Ok::<(), eeg::Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[doc(alias = "überstrichene Rotorfläche")]
+pub struct SweptArea(Decimal);
+
+impl SweptArea {
+    /// An area in m². Fails with [`Error::InvalidSweptArea`] unless it is greater than zero.
+    pub fn square_metres(area: Decimal) -> Result<SweptArea, Error> {
+        if area > Decimal::ZERO { Ok(SweptArea(area)) } else { Err(Error::InvalidSweptArea) }
+    }
+
+    /// The circle of a rotor diameter in metres, as the Marktstammdatenregister lists it. π is
+    /// taken to 28 digits: a circle has no exact decimal area.
+    pub fn from_rotor_diameter(metres: Decimal) -> Result<SweptArea, Error> {
+        if metres <= Decimal::ZERO {
+            return Err(Error::InvalidSweptArea);
+        }
+        let radius = metres / Decimal::TWO;
+        let area = radius.checked_mul(radius).and_then(|r2| r2.checked_mul(PI));
+        SweptArea::square_metres(area.ok_or(Error::Overflow)?)
+    }
+
+    /// The area in m².
+    pub const fn get(self) -> Decimal {
+        self.0
+    }
+}
+
+/// Whether a turbine has a permit under the Bundes-Immissionsschutzgesetz, which § 8 Abs. 1a
+/// Nr. 2 EEG 2027 asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[doc(alias = "BImSchG-Genehmigung")]
+pub enum WindPermit {
+    /// Granted on this date.
+    Granted(Date),
+    /// None yet, or none needed.
+    None,
 }
 
 /// The site quality (Gütefaktor) of an onshore wind plant: its yield relative to the reference
@@ -264,6 +322,8 @@ pub struct Plant {
     pub(crate) smart_meter: Option<SmartMeter>,
     pub(crate) statutory_wind: Option<StatutoryWind>,
     pub(crate) site_quality: Option<SiteQuality>,
+    pub(crate) swept_area: Option<SweptArea>,
+    pub(crate) wind_permit: Option<WindPermit>,
     pub(crate) threshold: Option<Kilowatt>,
     pub(crate) opt_in: Option<Date>,
     pub(crate) pilot_wind: bool,
@@ -291,6 +351,8 @@ impl Plant {
             smart_meter: None,
             statutory_wind: None,
             site_quality: None,
+            swept_area: None,
+            wind_permit: None,
             threshold: None,
             opt_in: None,
             pilot_wind: false,
@@ -356,6 +418,21 @@ impl Plant {
     #[must_use]
     pub fn with_site_quality(mut self, quality: SiteQuality) -> Plant {
         self.site_quality = Some(quality);
+        self
+    }
+
+    /// The rotor's swept area of an onshore turbine: [`Plant::connection_limit`] is set by it.
+    #[must_use]
+    pub fn with_swept_area(mut self, area: SweptArea) -> Plant {
+        self.swept_area = Some(area);
+        self
+    }
+
+    /// The BImSchG permit of an onshore turbine, whose date can exempt it from
+    /// [`Plant::connection_limit`].
+    #[must_use]
+    pub fn with_wind_permit(mut self, permit: WindPermit) -> Plant {
+        self.wind_permit = Some(permit);
         self
     }
 
@@ -590,6 +667,8 @@ impl Plant {
         let claimed = Plant { tariff_2020: self.tariff_2020.or(Some(true)), ..*self };
         let wind =
             Plant { statutory_wind: self.statutory_wind.or(Some(StatutoryWind::Conventional)), ..*self };
+        let unpermitted = Plant { wind_permit: self.wind_permit.or(Some(WindPermit::None)), ..*self };
+        let limited = |plant: &Plant| missing(plant.connection_limit(GridArea::Open).map(|_| ()));
         let facts = [
             missing(self.negative_price_rule().map(|_| ())),
             missing(tariff.negative_price_rule().map(|_| ())),
@@ -600,6 +679,8 @@ impl Plant {
             missing(self.refinancing_contribution(day, Price::ZERO).map(|_| ())),
             missing(untested.feed_in_cap(capped).map(|_| ())),
             missing(tariff.feed_in_cap(capped).map(|_| ())),
+            limited(self),
+            limited(&unpermitted),
             post_support(self),
             post_support(&claimed),
         ];

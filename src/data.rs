@@ -105,6 +105,8 @@ const P23_48_2: Provision = p(Law::Eeg2023, "§ 48 Abs. 2");
 const P23_48_2_F24: Provision = Provision::as_of(Law::Eeg2023, "§ 48 Abs. 2", F_2024_05_15);
 const P23_48_2A: Provision = p(Law::Eeg2023, "§ 48 Abs. 2a");
 const P23_48A: Provision = p(Law::Eeg2023, "§ 48a");
+const P27_21_3: Provision = p27("§ 21 Abs. 3");
+const P27_48A: Provision = p27("§ 48a");
 const P23_21_3: Provision = p(Law::Eeg2023, "§ 21 Abs. 3");
 const P23_22_3: Provision = p(Law::Eeg2023, "§ 22 Abs. 3");
 pub(crate) const P23_23A: Provision = p(Law::Eeg2023, "§ 23a");
@@ -328,11 +330,15 @@ static TENANT_2023: Rate = rate(
     P23_48A,
 );
 
+/// § 48a EEG 2027 names the same published values and § 49 keeps their degression.
+static TENANT_2027: Rate = rate(&[P27_21_3, P27_48A], TENANT_2023.bands, P27_48A);
+
 /// The Mieterstromzuschlag of a law.
 pub(crate) fn tenant_supplement(law: Option<Law>) -> Option<&'static Rate> {
     match law {
         Some(Law::Eeg2021) => Some(&TENANT_2021),
         Some(Law::Eeg2023) => Some(&TENANT_2023),
+        Some(Law::Eeg2027) => Some(&TENANT_2027),
         _ => None,
     }
 }
@@ -456,15 +462,30 @@ const WIND_CORRECTION_2021: &[(u32, u32)] = &[
     (150, 79),
 ];
 
-/// The Stützwerte of a law, ascending; none before tenders began with EEG 2017.
-pub(crate) fn wind_correction(law: Law, region: Region) -> Option<&'static [(u32, u32)]> {
-    match (law, region) {
-        (Law::Eeg2000 | Law::Eeg2004 | Law::Eeg2009 | Law::Eeg2012 | Law::Eeg2014 | Law::Eeg2027, _) => None,
-        (Law::Eeg2017, _) => Some(&WIND_CORRECTION_2021[1..]),
-        (Law::Eeg2021, _) => Some(WIND_CORRECTION_2021),
-        (Law::Eeg2023, Region::South) => Some(WIND_CORRECTION_2023),
-        (Law::Eeg2023, Region::Other) => Some(&WIND_CORRECTION_2023[1..]),
-    }
+/// § 36h Abs. 1a, 1b EEG 2027: until this bid date the two northern regions are corrected ten
+/// points further down.
+const NORTHERN_TRANSITION_UNTIL: Date = Date::new(2029, 1, 1);
+
+/// The Stützwerte of a law from the least site quality of the region up, and the provision that
+/// sets it; none before tenders began with EEG 2017. EEG 2027 keeps the factors of EEG 2023.
+pub(crate) fn wind_correction(
+    law: Law,
+    region: Region,
+    bid: Date,
+) -> Option<(&'static [(u32, u32)], Provision)> {
+    let early = bid < NORTHERN_TRANSITION_UNTIL;
+    let (points, para) = match (law, region) {
+        (Law::Eeg2000 | Law::Eeg2004 | Law::Eeg2009 | Law::Eeg2012 | Law::Eeg2014, _) => return None,
+        (Law::Eeg2017, _) => (&WIND_CORRECTION_2021[1..], "§ 36h Abs. 1"),
+        (Law::Eeg2021, _) => (WIND_CORRECTION_2021, "§ 36h Abs. 1"),
+        (Law::Eeg2023 | Law::Eeg2027, Region::South) => (WIND_CORRECTION_2023, "§ 36h Abs. 1"),
+        (Law::Eeg2027, Region::North) if early => (&WIND_CORRECTION_2023[2..], "§ 36h Abs. 1a"),
+        (Law::Eeg2027, Region::North) => (&WIND_CORRECTION_2023[3..], "§ 36h Abs. 1"),
+        (Law::Eeg2027, Region::CentreNorth) if early => (&WIND_CORRECTION_2023[1..], "§ 36h Abs. 1b"),
+        (Law::Eeg2027, Region::CentreNorth) => (&WIND_CORRECTION_2023[2..], "§ 36h Abs. 1"),
+        (Law::Eeg2023 | Law::Eeg2027, _) => (&WIND_CORRECTION_2023[1..], "§ 36h Abs. 1"),
+    };
+    Some((points, p(law, para)))
 }
 
 // ---- support period -----------------------------------------------------------------------
@@ -475,6 +496,10 @@ pub(crate) const SUPPORT_YEARS: i32 = 20;
 pub(crate) const EXTENSION_YEARS: i32 = 19;
 /// § 36i: support for onshore wind starts at the latest this many months after the award.
 pub(crate) const WIND_START_MONTHS: i32 = 30;
+/// § 36i EEG 2027; by § 100 Abs. 8 also for earlier rounds whose 30 months had not run out on
+/// 2027-01-01.
+pub(crate) const WIND_START_MONTHS_2027: i32 = 36;
+pub(crate) const P27_100_8: Provision = p27("§ 100 Abs. 8");
 
 /// § 51a Abs. 2 S. 3: Volllastviertelstunden per month, January to December.
 pub(crate) const FULL_LOAD_QUARTER_HOURS: [u32; 12] =
@@ -625,6 +650,29 @@ pub(crate) fn degressed_2027(base: Decimal, commissioned: Date) -> (Decimal, boo
     }
     (value, steps > 0)
 }
+
+// ---- § 8 EEG 2027 (BT-Drs. 21/9679, Beschlüsse des 9. Ausschusses) -----------------------
+
+/// π to 28 decimals (`rust_decimal` has it only with its `maths` feature).
+pub(crate) const PI: Decimal = Decimal::from_parts(1102470953, 185874565, 1703060790, false, 28);
+
+/// § 8 Abs. 1 S. 4 and 5: first-segment solar in percent of installed capacity, onshore wind in
+/// W/m² of swept area; in open and in capacity-limited areas.
+pub(crate) const CONNECTION_SOLAR_PERCENT: Decimal = ct(70, 0);
+pub(crate) const CONNECTION_SOLAR_PERCENT_LIMITED: Decimal = ct(50, 0);
+pub(crate) const CONNECTION_WIND_W_M2: Decimal = ct(280, 0);
+pub(crate) const CONNECTION_WIND_W_M2_LIMITED: Decimal = ct(245, 0);
+/// § 8 Abs. 1a: solar bid or commissioned, wind permitted before this day.
+pub(crate) const CONNECTION_FROM: Date = Date::new(2027, 7, 1);
+/// § 8 Abs. 1a Nr. 2: a permitted turbine must also be bid or commissioned before this day.
+pub(crate) const CONNECTION_WIND_UNTIL: Date = Date::new(2030, 1, 1);
+pub(crate) const P27_8_1_S4: Provision = p27("§ 8 Abs. 1 S. 4");
+pub(crate) const P27_8_1_S4_NR1: Provision = p27("§ 8 Abs. 1 S. 4 Nr. 1");
+pub(crate) const P27_8_1_S4_NR2: Provision = p27("§ 8 Abs. 1 S. 4 Nr. 2");
+pub(crate) const P27_8_1_S5_NR1: Provision = p27("§ 8 Abs. 1 S. 5 Nr. 1");
+pub(crate) const P27_8_1_S5_NR2: Provision = p27("§ 8 Abs. 1 S. 5 Nr. 2");
+pub(crate) const P27_8_1A_NR1: Provision = p27("§ 8 Abs. 1a Nr. 1");
+pub(crate) const P27_8_1A_NR2: Provision = p27("§ 8 Abs. 1a Nr. 2");
 
 // ---- § 9 EEG 2027 (BT-Drs. 21/9691, Beschlüsse des 9. Ausschusses) -----------------------
 

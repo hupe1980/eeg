@@ -28,7 +28,7 @@ dark_theme = "github-dark"
 
 [extra]
 msrv = "1.85"
-version = "0.5.1"
+version = "0.6.0"
 repository = "https://github.com/hupe1980/eeg"
 crate_name = "eeg"
 crates_io = "https://crates.io/crates/eeg"

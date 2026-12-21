@@ -1,13 +1,13 @@
 # eeg
 
-> A Rust library for German renewable energy support under the EEG. The core uses decimal arithmetic and runs without std, an allocator or network access. The EEG 2027 calculations are an unreleased legislative preview.
+> A Rust library for German renewable energy support under the EEG. The core uses decimal arithmetic and runs without std, an allocator or network access. The EEG 2027 calculations are a legislative preview for modelling only.
 
 ## English
 
 - [Documentation](https://hupe1980.github.io/eeg/docs/)
 - [Getting started](https://hupe1980.github.io/eeg/docs/getting-started/)
 - [Negative prices under § 51](https://hupe1980.github.io/eeg/docs/negative-prices/)
-- [Feed-in caps under § 9](https://hupe1980.github.io/eeg/docs/feed-in-caps/)
+- [Feed-in caps (§ 9) and connection limits (§ 8 EEG 2027)](https://hupe1980.github.io/eeg/docs/feed-in-caps/)
 - [Solar rates by commissioning date](https://hupe1980.github.io/eeg/docs/solar-rates/)
 - [Values and market premium](https://hupe1980.github.io/eeg/docs/values/)
 - [EEG 2027 preview](https://hupe1980.github.io/eeg/docs/eeg-2027/)
@@ -19,5 +19,6 @@
 
 - [Dokumentation](https://hupe1980.github.io/eeg/de/docs/)
 - [Begriffe und englische Entsprechungen](https://hupe1980.github.io/eeg/de/docs/glossary/)
+- [Einspeisegrenzen (§ 9) und Anschlussleistung (§ 8 EEG 2027)](https://hupe1980.github.io/eeg/de/docs/feed-in-caps/)
 - [Umfang und Prüfung](https://hupe1980.github.io/eeg/de/docs/coverage/)
 - [Vorschau zum EEG 2027](https://hupe1980.github.io/eeg/de/docs/eeg-2027/)

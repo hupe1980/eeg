@@ -127,7 +127,7 @@ Settle a month by passing it with a day either side:
 |---|---|
 | statutory value | 31 December of the twentieth year after commissioning; before 2000-04-01 the year 2000 counts (§ 9 Abs. 1 EEG 2000); not hydropower before 08/2014 |
 | tendered solar, tendered onshore wind | the same date 20 years after commissioning |
-| tendered onshore wind commissioned more than 30 months after the award | the same date 20 years after those 30 months (§ 36i) |
+| tendered onshore wind commissioned more than 30 months after the award | the same date 20 years after those 30 months (§ 36i); 36 months where the 30 had not run out on 1 January 2027 ([preview](@/docs/eeg-2027.md)) |
 
 `plant.extension(&[(year, zeroed_quarter_hours), …])` returns how much longer it is paid for the
 time § 51 zeroed, and `extension.end_after(regular_end)` the last day of all:

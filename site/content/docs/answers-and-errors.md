@@ -15,7 +15,8 @@ Values come as `Cited<T>`: the answer and the provisions it rests on.
 
 Check `held()` before extracting the amount. The example above uses EEG 2023 and has no hold.
 For a new payment covered by the [EEG 2027 preview](@/docs/eeg-2027.md), `held()` identifies
-§ 104 Abs. 1. The amount is provisional. Feed-in limits are assessed separately.
+§ 104 Abs. 1. The amount is provisional. `Rule::held()` does the same for negative prices.
+Feed-in and connection limits need no approval.
 
 `Provision` prints the German citation: paragraph, law, and the Fassung where the provision is
 applied as in force on a date. With the `serde` feature, a `Cited` serializes as
@@ -41,7 +42,7 @@ When a rule needs a fact that was not stated, it fails with
 | `AwaitsStateAid { basis }` | the provision awaits EU approval (the § 100 Abs. 47 opt-in) | the declaration has no effect before the approval |
 | `NotEntitled { basis }` | the plant fails a condition for this payment or contribution | check the cited provision and the marketing arrangement |
 | `Gap`, `Duplicate`, `Unsorted`, `Misaligned`, `Resolution` | the price series is malformed at the named position | split or fix the series there |
-| `InvalidDate`, `InvalidDateText`, `InvalidCapacity`, `InvalidTime` | an input is not a value | fix the input |
+| `InvalidDate`, `InvalidDateText`, `InvalidCapacity`, `InvalidSweptArea`, `InvalidTime` | an input is not a value | fix the input |
 | `InvalidSiteQuality` | 2 % or less: a ratio was given | pass percent: 75, not 0.75 |
 | `Overflow` | the result is beyond the range of a decimal | check the unit of the input |
 

@@ -462,22 +462,6 @@ fn support_period_and_extension() {
     assert_eq!(wind.extension(&[(2027, 200)]).unwrap().into_value(), Extension::Days(3));
 }
 
-/// What EEG 2027 rewrites and the crate does not build.
-#[test]
-fn rewritten_provisions_are_not_guessed() {
-    let day = d(2027, 6, 1);
-    assert_eq!(
-        roof_of(dec!(9.8)).tenant_supplement(),
-        Err(Error::NoData { subject: Subject::TenantSupplement, date: d(2027, 3, 1) })
-    );
-    let wind = Plant::new(Technology::WindOnshore, Kilowatt::new(dec!(5600)).unwrap(), d(2028, 6, 1))
-        .with_tender(Tender::awarded(d(2027, 2, 1), d(2027, 4, 1), ct(dec!(7))));
-    assert_eq!(
-        wind.applicable_value(day),
-        Err(Error::NoData { subject: Subject::WindCorrection, date: d(2027, 2, 1) })
-    );
-}
-
 /// § 21e: a waiver ends premium and contribution on 1 January of the second year after the
 /// notice; notified after the ninth calendar year after commissioning, it has no effect.
 #[test]

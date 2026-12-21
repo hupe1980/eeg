@@ -2,9 +2,9 @@
 # Promoting a model to settlement use requires a Gazette comparison and a new review.
 # Record a Commission decision, scope, applies_from and boundary examples before
 # changing pending to approved. Recompute digest with python3 -I tools/release.py --digest.
-reviewer = "Codex (technical review)"
-reviewed = 2026-12-13
-digest = "57a084d7974fce594ec3c218593af2c5e39f9e4f870e279388f4d84e99a5fc6c"
+reviewer = "Claude (technical review)"
+reviewed = 2026-12-21
+digest = "120bfea7ca995b7bde31f00ca910a0495eb06bc23fa4e9ec520d49dd88cd6e5d"
 
 [rules.caps]
 edition = "EEG 2027"
@@ -15,11 +15,20 @@ examples = "tests/feed_in.rs — 20/100 kW, permanent share and control test"
 model = "https://dserver.bundestag.de/btd/21/096/2109691.pdf"
 comparison = "modelling-only"
 
+[rules.connection]
+edition = "EEG 2027"
+provisions = "§ 8 Abs. 1, 1a"
+effective = 2027-07-01
+transition = "Solar bid or commissioned from July 2027, onshore wind by permit date and 2030"
+examples = "tests/eeg_2027_completion.rs — 70/50 %, 280/245 W/m², both sides of every date"
+model = "https://dserver.bundestag.de/btd/21/096/2109679.pdf"
+comparison = "modelling-only"
+
 [rules.payments]
 edition = "EEG 2027"
-provisions = "§§ 19–25, 48, 48a, 49, 51–51b, 53, 100, 104 and Anlage 1"
+provisions = "§§ 19–25, 36h, 36i, 48, 48a, 49, 51–51b, 53, 100, 104 and Anlage 1"
 effective = 2027-01-01
-transition = "Commissioning or bid from 2027, subject to § 104"
+transition = "Commissioning or bid from 2027, subject to § 104, and § 100 Abs. 8 for earlier wind awards"
 examples = "tests/payments_2027.rs — § 48 Abs. 2a, annual roof table, degression and held amounts"
 model = "https://dserver.bundestag.de/btd/21/096/2109691.pdf"
 comparison = "modelling-only"
