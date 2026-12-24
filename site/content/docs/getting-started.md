@@ -80,10 +80,11 @@ See the [`support_end` example](https://github.com/hupe1980/eeg/blob/main/exampl
 
 Build prices with their unit — `Price::eur_per_mwh(dec!(-5.2))` or `Price::ct_per_kwh(…)` — and
 quarter hours from UTC seconds (`QuarterHour::from_unix_seconds`) or from a Berlin day
-(`QuarterHour::start_of(date) + n`). With the `time` or `jiff` feature, convert from their
-timestamps with `try_into()`.
+(`QuarterHour::start_of(date) + n`). Dates come from `Date::ymd(2026, 8, 15)` or text: `"2026-08-15".parse::<Date>()`.
 
-Dates come from `Date::ymd(2026, 8, 15)` or text: `"2026-08-15".parse::<Date>()`.
+With the `time` or `jiff` feature, dates and quarter hours convert both ways: `try_into()` from
+their types, `into()` back, as in
+`let end: time::Date = plant.support_end()?.into_value().into();`.
 
 Use **quarter-hour** prices for deliveries from 1 October 2025. SMARD's hourly series after that
 date is a rounded mean and can have the wrong sign.

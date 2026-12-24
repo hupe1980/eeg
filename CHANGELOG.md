@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 (2026-12-24)
+
+### Added
+
+- `Date` converts into `time::Date` and `jiff::civil::Date` with `into()` (features `time`, `jiff`).
+
 ## 0.7.0 (2026-12-24)
 
 EEG 2027 follows the promulgated text: BGBl. 2026 I Nr. 426, and Nr. 425 for § 8. The figures of

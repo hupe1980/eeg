@@ -72,7 +72,8 @@ lists what is computed, how each rule is checked, how disputed cases are read an
 ## Integration
 
 - **Runtime.** Rust 1.85+, `no_std`, no allocation, clock or I/O. The only required direct
-  dependency is `rust_decimal`. Optional features include `serde`, `time` and `jiff`.
+  dependency is `rust_decimal`. Optional features: `serde`, and `time` or `jiff`
+  to convert dates and quarter hours both ways.
 - **Inputs.** Supply prices with their unit and dates in the Berlin market calendar.
   The plant's dates select the edition. `missing_facts()` helps collect additional inputs.
 - **Negative prices.** Apply [§ 51 or § 51b](https://hupe1980.github.io/eeg/docs/negative-prices/)

@@ -166,6 +166,16 @@ mod time_impls {
             Date::ymd(d.year(), d.month() as u8, d.day())
         }
     }
+
+    impl From<Date> for time::Date {
+        /// The same calendar day.
+        fn from(d: Date) -> time::Date {
+            // In range by construction: a valid day in 1900 – 2200.
+            time::Month::try_from(d.month())
+                .and_then(|month| time::Date::from_calendar_date(d.year(), month, d.day()))
+                .unwrap_or(time::Date::MIN)
+        }
+    }
 }
 
 #[cfg(feature = "jiff")]
@@ -194,6 +204,15 @@ mod jiff_impls {
         type Error = Error;
         fn try_from(d: jiff::civil::Date) -> Result<Date, Error> {
             Date::ymd(i32::from(d.year()), d.month() as u8, d.day() as u8)
+        }
+    }
+
+    impl From<Date> for jiff::civil::Date {
+        /// The same calendar day.
+        fn from(d: Date) -> jiff::civil::Date {
+            // In range by construction: a valid day in 1900 – 2200.
+            jiff::civil::Date::new(d.year() as i16, d.month() as i8, d.day() as i8)
+                .unwrap_or(jiff::civil::Date::MIN)
         }
     }
 }

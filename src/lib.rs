@@ -72,7 +72,8 @@
 //! - `serde` — `Serialize` for answers; `Deserialize` for [`Date`], [`QuarterHour`] and
 //!   [`Price`] (as `{"ct_per_kwh": "…"}`, the number a string or an integer, never a float),
 //!   validated.
-//! - `time`, `jiff` — conversions for [`Date`] and [`QuarterHour`].
+//! - `time`, `jiff` — [`Date`] and [`QuarterHour`] to and from their dates and timestamps: `into()`
+//!   out, `try_into()` in.
 #![no_std]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]

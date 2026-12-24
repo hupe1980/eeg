@@ -35,6 +35,7 @@ the EEG 2027 payments (held until EU approval). One crate, one dependency (`rust
 | `tests/opt_in.rs` | § 102 EEG 2027: both sides of the opt-in, who may, runs across the day, § 51a |
 | `tests/feed_in.rs` | § 9 EEG 2027 and EEG 2023, row by row, both sides of 7/20/25/30 kW, 100 kW, 2025-02-25 and the control test |
 | `tests/properties.rs`, `tests/display.rs` | no panics, monotonicity, windows; every message |
+| `src/interop.rs`, `tests/interop.rs` | `serde`, `time`, `jiff`; every day of the range out and back, each refusal |
 | `tests/data/` | the replay fixtures with `refresh.py`, the rate archive with `bnetza/extract.py`, their `NOTICE` |
 | `site/` | the Zola site. English pages have German siblings (`*.de.md`). Both languages share the verified rate and replay tables. The Rust examples are `site/snippets/*.rs`, doctests in `src/lib.rs`, shown by the `snippet` component without their hidden `# ` lines |
 

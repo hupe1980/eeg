@@ -59,3 +59,5 @@ Bei einer Ausschreibung zählen Zuschlag, Standortgüte und Region.
 ## Einheiten und Zeit
 
 `Price::eur_per_mwh` und `Price::ct_per_kwh` unterscheiden die Einheiten. `QuarterHour::from_unix_seconds` übernimmt UTC-Zeitstempel. `QuarterHour::start_of` beginnt um Mitternacht in Berlin. Bei der Zeitumstellung hat der Tag 92 oder 100 Viertelstunden. Ab dem 1. Oktober 2025 sind die Viertelstundenpreise maßgeblich. Gerundete Stundenwerte können ein anderes Vorzeichen haben.
+
+Mit dem Feature `time` oder `jiff` lassen sich Datum und Viertelstunde in beide Richtungen umwandeln: `try_into()` aus deren Typen, `into()` zurück, etwa `let ende: time::Date = plant.support_end()?.into_value().into();`.

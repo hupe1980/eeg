@@ -3,7 +3,7 @@
 # changing pending to approved. Recompute digest with python3 -I tools/release.py --digest.
 reviewer = "Claude (technical review)"
 reviewed = 2026-12-24
-digest = "27d9914cd7a06e943dad2ab03f147e657dd9e501201b8b0ab5f7004192168db6"
+digest = "1b02262b633b5a373553d49d6942b05df000ca113c917ce3ecd372d28e108071"
 
 [rules.caps]
 edition = "EEG 2027"

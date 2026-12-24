@@ -252,15 +252,19 @@ fn the_exact_scope_of_the_hold() {
     let park = solar(Solar::Other, dec!(750), d(2027, 8, 1)).with_direct_marketing(true);
     assert_eq!(park.refinancing_contribution(day, jw).unwrap().held(), hold);
 
-    // Tenders: the claim arises with the award. A round of 2026 stays under EEG 2023 whatever the
-    // commissioning; one of 2027 is held.
-    let tendered = |bid| {
+    // Tenders: § 100 Abs. 1 Nr. 1 lit. b asks for the Gebotstermin. A round of 2026 stays under
+    // EEG 2023 whatever the award day and the commissioning; one of 2027 is held.
+    let tendered = |bid, award| {
         turbine(d(2029, 6, 1))
-            .with_tender(Tender::awarded(bid, bid, ct(dec!(7))))
+            .with_tender(Tender::awarded(bid, award, ct(dec!(7))))
             .with_site_quality(SiteQuality::percent(dec!(100), Region::Other).unwrap())
     };
-    for (bid, expected) in [(d(2026, 11, 1), None), (d(2027, 2, 1), hold)] {
-        let wind = tendered(bid);
+    for (bid, award, expected) in [
+        (d(2026, 11, 1), d(2026, 12, 15), None),
+        (d(2026, 12, 1), d(2027, 1, 15), None),
+        (d(2027, 2, 1), d(2027, 3, 15), hold),
+    ] {
+        let wind = tendered(bid, award);
         assert_eq!(wind.applicable_value(day).unwrap().held(), expected, "{bid}");
         assert_eq!(wind.support_end().unwrap().held(), expected, "{bid}");
         assert_eq!(wind.negative_price_rule().unwrap().held_on(day), expected, "{bid}");
