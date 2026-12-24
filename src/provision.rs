@@ -25,7 +25,8 @@ pub enum Law {
     Eeg2021,
     /// EEG 2023 (the EEG 2014 statute as amended from 01.01.2023).
     Eeg2023,
-    /// EEG 2027 preview based on BT-Drs. 21/9691, pending review of the promulgated text.
+    /// EEG 2027 (the statute as amended by BGBl. 2026 I Nr. 426, § 8 by Nr. 425), in force from
+    /// 2027-01-01. Its payments await EU approval: [`Cited::held`].
     Eeg2027,
 }
 
@@ -189,7 +190,8 @@ impl<T> Cited<T> {
     }
 
     /// The provision that holds the answer back, if one does: the answer is the law's, but may be
-    /// applied only once its condition is met. For plants under EEG 2027 this is § 104 Abs. 1 —
+    /// applied only once its condition is met. For plants under EEG 2027, and older ones opted into
+    /// its negative-price rule, this is § 104 Abs. 1 —
     /// EU state-aid approval, announced in the Bundesanzeiger — until the crate records the
     /// approval's date. A held amount is provisional.
     #[doc(alias = "Beihilfevorbehalt")]

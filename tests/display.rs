@@ -84,7 +84,7 @@ fn rules_cite_the_paragraph_of_the_day() {
 fn every_error_names_what_to_fix() {
     let q = QuarterHour::start_of(d(2026, 3, 1)) + 41;
     let p = eeg::Provision { law: eeg::Law::Eeg2023, fassung: None, para: "§ 51 Abs. 2 Nr. 1" };
-    let cases: [(Error, &str); 19] = [
+    let cases: [(Error, &str); 18] = [
         (
             Error::NoData { subject: Subject::IntradayReferencePrice, date: d(2030, 1, 1) },
             "no data for 2030-01-01: § 51 for bids and plants after 2029-12-31: the intraday reference price awaits its ordinance (§ 88e EEG 2027)",
@@ -112,10 +112,6 @@ fn every_error_names_what_to_fix() {
         (
             Error::MissingFact { fact: Fact::Award, basis: p },
             "§ 51 Abs. 2 Nr. 1 EEG 2023 needs a fact not stated: the award (Zuschlag): its date and value",
-        ),
-        (
-            Error::AwaitsStateAid { basis: p },
-            "§ 51 Abs. 2 Nr. 1 EEG 2023 awaits EU state-aid approval and does not apply yet",
         ),
         (Error::NotEntitled { basis: p }, "not entitled under § 51 Abs. 2 Nr. 1 EEG 2023"),
         (Error::InvalidDate { year: 2025, month: 2, day: 29 }, "not a date in 1900 – 2200: 2025-02-29"),

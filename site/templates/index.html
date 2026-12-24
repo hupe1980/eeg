@@ -57,7 +57,7 @@
         <a class="btn btn-primary" href="{{ get_url(path='@/docs/getting-started.md', lang=lang) }}">{% if de %}Erste Schritte{% else %}Get started{% endif %} <span aria-hidden="true">→</span></a>
         <a class="btn" href="{{ docs.permalink }}">{% if de %}Dokumentation{% else %}Explore docs{% endif %}</a>
       </div>
-      <pre class="install"><code>cargo add eeg@0.6</code></pre>
+      <pre class="install"><code>cargo add eeg@0.7</code></pre>
       {% include "_notice.html" %}
     </div>
     {% set data = get_section(path="_index.md", lang="en", metadata_only=true) %}

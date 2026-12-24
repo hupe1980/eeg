@@ -18,4 +18,4 @@ Für die Einspeisevergütung gilt grundsätzlich eine Grenze von 100 kW, vor 201
 
 ## Quellen
 
-Grundlage sind § 51 EEG 2014 und § 48 der späteren Fassungen mit der jeweiligen Degression. Die Berechnungen werden mit den [Veröffentlichungen der Bundesnetzagentur](https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.html) abgeglichen. Die [Vorschau ab 2027](@/docs/eeg-2027.de.md) ist getrennt ausgewiesen.
+Grundlage sind § 51 EEG 2014 und § 48 der späteren Fassungen mit der jeweiligen Degression. Die Berechnungen werden mit den [Veröffentlichungen der Bundesnetzagentur](https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.html) abgeglichen. Die [Werte ab 2027](@/docs/eeg-2027.de.md) stehen auf einer eigenen Seite.

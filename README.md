@@ -11,16 +11,16 @@ under the Renewable Energy Sources Act (EEG). Each payment result cites its lega
 [Deutsche Dokumentation](https://hupe1980.github.io/eeg/de/docs/) ·
 [Coverage](https://hupe1980.github.io/eeg/docs/coverage/)
 
-> **EEG 2027 is for modelling only.** The calculations use
-> [BT-Drs. 21/9691](https://dserver.bundestag.de/btd/21/096/2109691.pdf).
-> Verify the promulgated text and any required EU approval before settlement.
+> **EEG 2027** ([BGBl. 2026 I Nr. 426](https://www.recht.bund.de/bgbl/1/2026/426/VO.html)) applies from 1 January 2027.
+> Its payments may be applied only after EU approval (§ 104). Until then `Cited::held()` marks
+> them. Export and connection limits need no approval.
 
 ## Quick start
 
 Add eeg and the decimal crates used by the example to your Rust project.
 
 ```sh
-cargo add eeg@0.6 rust_decimal rust_decimal_macros
+cargo add eeg@0.7 rust_decimal rust_decimal_macros
 ```
 
 ```rust
@@ -57,7 +57,7 @@ From the repository, try `cargo run --example rate -- --kw 9.8 --since 2026-08-1
 | [`settle_month`](examples/settle_month.rs) | Affected energy and days across month boundaries |
 | [`support_end`](examples/support_end.rs) | Wind award, site correction and last day of support |
 | [`feed_in_cap`](examples/feed_in_cap.rs) | Export limits for 2018, 2025 and 2027 roofs |
-| [`eeg_2027`](examples/eeg_2027.rs) | Proposed payments and post-support claims |
+| [`eeg_2027`](examples/eeg_2027.rs) | EEG 2027 payments, post-support claims and the § 102 opt-in |
 
 ## Status
 
@@ -67,7 +67,7 @@ lists what is computed, how each rule is checked, how disputed cases are read an
 | Edition | Use |
 |---|---|
 | Up to EEG 2023 | Law in force. Solar rates and § 51 periods are compared with official publications |
-| EEG 2027 | Modelling only until promulgation. Payments also wait for EU approval: check `Cited::held()` |
+| EEG 2027 | Law from 1 January 2027. Payments are computed and held until EU approval: check `Cited::held()` |
 
 ## Integration
 
@@ -82,13 +82,13 @@ lists what is computed, how each rule is checked, how disputed cases are read an
   solar, `LegacyControl` states the actual 70% limit, remote control or effective removal.
 - **Grid connection.** `connection_limit` gives the feed-in a new ground-mounted solar plant or
   turbine may be connected for under [§ 8 EEG 2027](https://hupe1980.github.io/eeg/docs/feed-in-caps/#connection-limits-ss-8-eeg-2027)
-  ([BT-Drs. 21/9679](https://dserver.bundestag.de/btd/21/096/2109679.pdf)).
+  ([BGBl. 2026 I Nr. 425](https://www.recht.bund.de/bgbl/1/2026/425/VO.html)).
 - **Wind and post-support payments.** See [statutory wind values](https://hupe1980.github.io/eeg/docs/values/#statutory-onshore-wind)
   and [annual deductions](https://hupe1980.github.io/eeg/docs/eeg-2027/#post-support-plants).
 
 ## Verification
 
-Run `just ci` with Python 3.11+ and Zola 0.23.6. Use `just site` for live preview.
+Run `just ci` with Python 3.11+ and Zola 0.23.6. `just site` serves the documentation with live reload.
 The [data comparison](https://hupe1980.github.io/eeg/docs/scoreboard/) reports missing
 prices and unresolved periods separately. This software provides no legal advice.
 

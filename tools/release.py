@@ -19,9 +19,7 @@ FAMILIES = {
     "deductions": "tests/deductions.rs",
     "wind": "tests/statutory_wind.rs",
 }
-MODEL = "https://dserver.bundestag.de/btd/21/096/2109691.pdf"
-GRID = "https://dserver.bundestag.de/btd/21/096/2109679.pdf"
-MODELS = {"caps": MODEL, "connection": GRID, "payments": MODEL, "post_support": MODEL}
+EEG_2027 = {"caps", "connection", "payments", "post_support"}
 AID = {"payments", "post_support"}
 GAZETTE = r"https://www\.recht\.bund\.de/bgbl/1/(20\d\d)/[1-9]\d*/regelungstext\.pdf(?:\?__blob=publicationFile(?:&v=\d+)?)?"
 EEG_2023 = "https://www.bgbl.de/xaver/bgbl/start.xav?start=%2F%2F%2A%5B%40attr_id%3D%27bgbl122s1237.pdf%27%5D&startbk=Bundesanzeiger_BGBl"
@@ -80,31 +78,17 @@ def blockers(review, files, *, signing=False):
         gazette = str(row.get("gazette"))
         publication = re.fullmatch(GAZETTE, gazette)
         comparison = row.get("comparison")
-        if comparison == "modelling-only":
-            if (family not in MODELS or row.get("edition") != "EEG 2027"
-                    or row.get("model") != MODELS[family] or "gazette" in row or row.get("approval") == "approved"):
-                yield f"{name}: invalid modelling-only scope or source"
-            readme = Path("README.md").read_text(encoding="utf-8")
-            notice = Path("site/templates/_notice.html").read_text(encoding="utf-8")
-            api = Path("src/lib.rs").read_text(encoding="utf-8")
-            if ("EEG 2027 is for modelling only" not in readme or MODELS.get(family, MODEL) not in readme
-                    or "For modelling only" not in notice or "Nur zur Simulation" not in notice
-                    or MODELS.get(family, MODEL) not in api or "for simulation only" not in api):
-                yield f"{name}: missing modelling warning"
-        else:
-            if "model" in row:
-                yield f"{name}: remove model source after final comparison"
-            if not legacy and not publication:
-                yield f"{name}: missing official Bundesgesetzblatt text"
-            elif publication and type(review.get("reviewed")) is date and int(publication[1]) > review["reviewed"].year:
-                yield f"{name}: publication year is after the review"
-            elif family in MODELS and int(publication[1]) < 2026:
-                yield f"{name}: publication predates the 2026 bill"
-            if comparison not in ("unchanged", "corrected") and not (
-                family in {"earlier_caps", "wind", "deductions"} and row.get("edition") == "EEG 2023"
-                and comparison == "published-examples"
-            ):
-                yield f"{name}: unresolved comparison with the final text and examples"
+        if not legacy and not publication:
+            yield f"{name}: missing official Bundesgesetzblatt text"
+        elif publication and type(review.get("reviewed")) is date and int(publication[1]) > review["reviewed"].year:
+            yield f"{name}: publication year is after the review"
+        elif family in EEG_2027 and int(publication[1]) < 2026:
+            yield f"{name}: publication predates EEG 2027"
+        if comparison not in ("unchanged", "corrected") and not (
+            family in {"earlier_caps", "wind", "deductions"} and row.get("edition") == "EEG 2023"
+            and comparison == "published-examples"
+        ):
+            yield f"{name}: unresolved comparison with the final text and examples"
 
         status = row.get("approval")
         if family in AID and status is None:

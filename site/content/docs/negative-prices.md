@@ -23,8 +23,8 @@ a = "State that it was installed before a given year: from that year on the plan
 
 A plant commissioned in June 2023 normally needs two consecutive negative hours in 2026.
 A June 2025 plant can lose support for just one negative quarter hour. Check exemptions
-before applying either rule. These cohorts run through 2026. See the
-[separate 2027 preview](@/docs/eeg-2027.md).
+before applying either rule. Plants commissioned or bid before
+25 February 2025 may [opt into the 2027 rule](@/docs/eeg-2027.md#opting-in-as-an-older-plant-ss-102).
 
 `plant.regime()` returns the version of § 51 a plant is under — its cohort — from commissioning,
 technology and, for a tendered plant, the bid round: `Tender::bid(gebotstermin)` is enough, the
@@ -37,6 +37,7 @@ award is not needed. `plant.negative_price_rule()` adds the plant's exemptions. 
 | `FourHours` | 2021 – 2022, or bid before 2023 | a run of at least 4 negative hours | < 500 kW (own capacity until 26.07.2021); pilot wind |
 | `YearlyHours` | 2023 – 24.02.2025, commissioned or bid | a run of at least 4 hours in 2023, 3 in 2024 and 2025, 2 in 2026, 1 from 2027 | < 400 kW; pilot wind |
 | `EveryQuarterHour` | from 25.02.2025 | every negative quarter hour | < 100 kW until the end of the year a smart meter is installed; < 2 kW; no pilot exemption |
+| `Eeg2027` | commissioned or bid 2027 – 2029, and [opted in](@/docs/eeg-2027.md#opting-in-as-an-older-plant-ss-102) from that day | every negative quarter hour | < 100 kW without direct marketing until the end of the year a smart meter is installed; < 2 kW |
 | `TwoCents` | tendered biogas, bid from 24.02.2025 (§ 51b) | every quarter hour at or below 2 ct/kWh | — |
 
 Size thresholds apply to the capacity that counts under § 24 Abs. 1: plants of the same kind on
@@ -127,7 +128,7 @@ Settle a month by passing it with a day either side:
 |---|---|
 | statutory value | 31 December of the twentieth year after commissioning; before 2000-04-01 the year 2000 counts (§ 9 Abs. 1 EEG 2000); not hydropower before 08/2014 |
 | tendered solar, tendered onshore wind | the same date 20 years after commissioning |
-| tendered onshore wind commissioned more than 30 months after the award | the same date 20 years after those 30 months (§ 36i); 36 months where the 30 had not run out on 1 January 2027 ([preview](@/docs/eeg-2027.md)) |
+| tendered onshore wind commissioned more than 30 months after the award | the same date 20 years after those 30 months (§ 36i); 36 months where the 30 had not run out on 1 January 2027 (§ 100 Abs. 8 EEG 2027) |
 
 `plant.extension(&[(year, zeroed_quarter_hours), …])` returns how much longer it is paid for the
 time § 51 zeroed, and `extension.end_after(regular_end)` the last day of all:
@@ -137,8 +138,8 @@ time § 51 zeroed, and `extension.end_after(regular_end)` the last day of all:
 | Version | Who | Extension |
 |---|---|---|
 | `FourHours`, `YearlyHours` | tendered plants | the zeroed hours, rounded up to whole days |
-| `EveryQuarterHour` | every plant | the zeroed quarter hours, rounded up to whole days |
-| `EveryQuarterHour`, solar | solar | half the quarter hours as Volllastviertelstunden, used up month by month (87 in January … 508 in June … 73 in December); support ends at the end of the month of the last one |
+| `EveryQuarterHour`, `Eeg2027` | every plant | the zeroed quarter hours, rounded up to whole days |
+| the same, solar | solar | half the quarter hours as Volllastviertelstunden, used up month by month (87 in January … 508 in June … 73 in December); support ends at the end of the month of the last one |
 
 The commissioning year and the 19 calendar years after it count (§ 51a Abs. 1); other years are
 ignored.

@@ -1,6 +1,6 @@
 +++
 title = "Feed-in caps and connection limits"
-description = "Check the 70%, 60% and proposed 50% solar export limits of § 9 EEG, and size the grid connection of ground-mounted solar and wind under § 8 EEG 2027."
+description = "Check the 70%, 60% and 50% solar export limits of § 9 EEG, and size the grid connection of ground-mounted solar and wind under § 8 EEG 2027."
 weight = 35
 
 [extra]
@@ -16,15 +16,15 @@ a = "No. The combined site capacity, eligibility under the earlier rule and effe
 
 [[extra.faq]]
 q = "How much of its capacity may a new solar park connect under § 8 EEG 2027?"
-a = "70% of installed capacity, or 50% in an area the grid operator has designated as capacity-limited. Plants bid or commissioned before 1 July 2027 and rooftop systems have no such limit. The rule is a preview of the grid package adopted in December 2026."
+a = "70% of installed capacity, or 50% in an area the grid operator has designated as capacity-limited. Plants bid or commissioned before 1 July 2027 and rooftop systems have no such limit."
 +++
 
 `plant.feed_in_cap(day)` answers how much a plant may feed in at its grid connection point on a
-day and cites the applicable edition of § 9. The 2027 rules are a legislative preview.
+day and cites the applicable edition of § 9.
 
 {{ <snippet file="caps-2027.rs" /> }}
 
-## EEG 2027 preview
+## Plants from 2027
 
 | Plant, commissioned (or bid) from 2027 | Until the control test | From it |
 |---|---|---|
@@ -35,7 +35,7 @@ day and cites the applicable edition of § 9. The 2027 rules are a legislative p
 | under 20 kW, feed-in tariff | 50 % second segment, 60 % other | remote control |
 | under 20 kW, direct-marketed | no cap | remote control |
 | plug-in device up to 2 kW, 800 VA | no cap | no cap |
-| declared zero-feed-in plant | zero | zero |
+| declared zero-feed-in plant, until the declaration is withdrawn | zero | zero |
 
 **Second segment** means solar on, at or in a building or a noise barrier (`Solar::Building`) and
 garden plants of up to 20 kW on the plot of a house (`Solar::Garden`, § 48 Abs. 1 S. 1 Nr. 1a);
@@ -56,8 +56,10 @@ naming the fact, and `plant.missing_facts()` lists potentially missing inputs:
 | direct marketing | `with_direct_marketing(bool)` | where marketing changes a temporary share before testing |
 | the control test | `with_control_test(ControlTest::Pending)` or `ControlTest::Passed(date)` | where the cap ends with it |
 
-Declarations are stated when made: `with_zero_feed_in(date)` for a zero-feed-in plant (§ 3 Nr. 36b),
-`with_plug_in()` for a plug-in device.
+Declarations are stated when made: `with_plug_in()` for a plug-in device, and
+`with_zero_feed_in(declared, withdrawn)` for a zero-feed-in plant (§ 3 Nr. 36b). `withdrawn` is
+`None` while the declaration stands. An operator who wants to export withdraws it first, and the
+ordinary limit applies from that day.
 
 ## Plants that count as one
 
@@ -112,8 +114,8 @@ An ineligible removal returns `Error::InvalidRelease`.
 The [Clearingstelle matrix](https://www.clearingstelle-eeg-kwkg.de/sites/default/files/2025-03/grafik_technische_Vorgaben_PV-Anlagen_final.pdf)
 lists the historical editions. Assessments begin at commissioning or on 25 February 2025, whichever comes later. Earlier days,
 pre-2012 solar and other earlier cohorts return `Error::NoData` for `Subject::FeedInCap`.
-In the 2027 preview a zero-feed-in declaration overrides these rules from its effective
-date, at the earliest 1 January 2027, regardless of plant age (§ 100 Abs. 10).
+A zero-feed-in declaration overrides these rules while it stands, at the earliest from
+1 January 2027, regardless of plant age (§ 100 Abs. 10 EEG 2027).
 
 ## Connection limits (§ 8 EEG 2027)
 
@@ -140,8 +142,7 @@ Under § 8 Abs. 1 the operator can claim the connection only within this limit:
 ## Source
 
 § 9 EEG 2023 and its § 100 Abs. 3b as amended by the law of 21 February 2025 ([BGBl. 2025 I Nr. 51, pp. 17–18](https://www.recht.bund.de/bgbl/1/2025/51/regelungstext.pdf?__blob=publicationFile&v=3#page=17)).
-§ 9, § 3 Nr. 36b and 41b and § 100 Abs. 1 and 10 EEG 2027 as passed by the Bundestag on 10 December 2026
-([BT-Drs. 21/9691](https://dserver.bundestag.de/btd/21/096/2109691.pdf), the committee's version).
-§ 8 EEG 2027 from the grid package ([BT-Drs. 21/9679](https://dserver.bundestag.de/btd/21/096/2109679.pdf)).
+§ 9, § 3 Nr. 36b and 41b and § 100 Abs. 1 and 10 EEG 2027: [BGBl. 2026 I Nr. 426](https://www.recht.bund.de/bgbl/1/2026/426/VO.html).
+§ 8 EEG 2027: [BGBl. 2026 I Nr. 425](https://www.recht.bund.de/bgbl/1/2026/425/VO.html) (Art. 2).
 §§ 8 and 9 are not among the provisions that wait for EU state-aid approval (§ 104); the
 [payments](@/docs/eeg-2027.md) are, and are marked held.

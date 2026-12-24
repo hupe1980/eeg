@@ -167,7 +167,7 @@ fn blend_across_bands() {
 fn fallback_tariff() {
     let plant = Plant::solar(Solar::Building { full_feed_in: true }, kw(dec!(300)), d(2026, 8, 15));
     // (10 × 12.62 + 30 × 10.64 + 60 × 10.64 + 200 × 8.85) / 300 = 9.51266…; × 0.8 = 7.6101…
-    assert_eq!(plant.fallback_tariff().unwrap().into_value(), ct(dec!(7.61)));
+    assert_eq!(plant.fallback_tariff(billed()).unwrap().into_value(), ct(dec!(7.61)));
     assert_eq!(
         plant.feed_in_tariff(billed()),
         Err(Error::NotEntitled {
@@ -183,7 +183,7 @@ fn the_fallback_tariff_is_for_plants_above_100_kw() {
         if let Some(group) = group {
             plant = plant.with_threshold_capacity(kw(group));
         }
-        match plant.fallback_tariff() {
+        match plant.fallback_tariff(billed()) {
             Ok(_) => None,
             Err(Error::NotEntitled { basis }) => Some(basis.to_string()),
             Err(e) => panic!("{e}"),
@@ -554,7 +554,7 @@ fn eeg_2014_tariffs_come_from_the_statutory_value_only() {
     assert_eq!(hydro.feed_in_tariff(billed()), no_data(day));
     let ground = Plant::solar(Solar::Other, kw(dec!(80)), d(2015, 9, 1));
     assert_eq!(ground.feed_in_tariff(billed()), no_data(d(2015, 9, 1)));
-    assert_eq!(roof(dec!(600), day).fallback_tariff(), no_data(day));
+    assert_eq!(roof(dec!(600), day).fallback_tariff(billed()), no_data(day));
 
     // § 37 Abs. 2: 500 kW until the end of 2015, 100 kW after.
     let refused = |cap, day| match roof(cap, day).feed_in_tariff(billed()) {
@@ -564,13 +564,6 @@ fn eeg_2014_tariffs_come_from_the_statutory_value_only() {
     };
     assert!(!refused(dec!(500), d(2015, 12, 31)) && refused(dec!(500.1), d(2015, 12, 31)));
     assert!(!refused(dec!(100), d(2016, 1, 1)) && refused(dec!(100.1), d(2016, 1, 1)));
-}
-
-#[test]
-fn opt_in_awaits_state_aid() {
-    let plant = Plant::solar(Solar::Building { full_feed_in: false }, kw(dec!(9.8)), d(2026, 8, 15))
-        .with_opt_in(d(2026, 12, 1));
-    assert!(matches!(plant.applicable_value(billed()), Err(Error::AwaitsStateAid { .. })));
 }
 
 #[test]

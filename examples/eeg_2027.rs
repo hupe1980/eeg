@@ -1,4 +1,4 @@
-//! Model EEG 2027 tariffs, refinancing and post-support payments under BT-Drs. 21/9691.
+//! EEG 2027: tariffs, refinancing contribution, post-support payments and the § 102 opt-in.
 //!
 //! cargo run --example eeg_2027
 
@@ -6,7 +6,6 @@ use eeg::rust_decimal::Decimal;
 use eeg::{Date, Error, Kilowatt, Plant, Price, SmartMeter, Solar};
 
 fn main() -> Result<(), Error> {
-    eprintln!("EEG 2027 preview (BT-Drs. 21/9691). For modelling only.");
     // A 9.8 kWp roof commissioned 01.09.2027: § 48 Abs. 2 by year, degressed by § 49 S. 1.
     let roof = Plant::solar(
         Solar::Building { full_feed_in: false },
@@ -47,6 +46,19 @@ fn main() -> Result<(), Error> {
         let paid = old.post_support_tariff(Date::ymd(year, 6, 1)?, low)?;
         println!("{year} pass-through:     {paid}");
         assert!(paid.held().is_none());
+    }
+
+    // A 300 kWp roof of 2023 opts into the new negative-price rule (§ 102).
+    let opted = Plant::solar(
+        Solar::Building { full_feed_in: false },
+        Kilowatt::new(Decimal::from(300))?,
+        "2023-06-01".parse()?,
+    )
+    .with_smart_meter(SmartMeter::InstalledBefore(2027))
+    .with_opt_in(Date::ymd(2027, 1, 1)?);
+    for day in [Date::ymd(2026, 12, 31)?, Date::ymd(2027, 1, 1)?] {
+        println!("{day} opted in:   {}", opted.applicable_value(day)?);
+        println!("                       {}", opted.negative_price_rule()?.regime_on(day));
     }
     Ok(())
 }

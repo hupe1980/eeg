@@ -38,5 +38,5 @@ a = "For a qualifying roof commissioned on 15 August 2026 with partial feed-in, 
 
 [[extra.faq]]
 q = "Can I use the EEG 2027 calculations for settlement?"
-a = "No. The preview models the Bundestag text. Verify the promulgated law and any required EU approval before settlement."
+a = "Not yet for payments that arise from 2027. EEG 2027 is law from 1 January 2027, but § 104 allows its payment rules only after EU approval. eeg computes these amounts and marks them as held. Export and connection limits apply without approval."
 +++

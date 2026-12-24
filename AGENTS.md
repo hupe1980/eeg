@@ -32,6 +32,7 @@ the EEG 2027 payments (held until EU approval). One crate, one dependency (`rust
 | `tests/support.rs` | support periods and the § 51a extension |
 | `tests/payments_2027.rs` | EEG 2027 payments: the roof table by year, § 49, § 48 Abs. 2a, sale options, Anlage 1, § 51; post-support plants; support before 2014 |
 | `tests/eeg_2027_completion.rs` | § 8, §§ 36h, 36i, 48a EEG 2027 and the exact scope of § 104 |
+| `tests/opt_in.rs` | § 102 EEG 2027: both sides of the opt-in, who may, runs across the day, § 51a |
 | `tests/feed_in.rs` | § 9 EEG 2027 and EEG 2023, row by row, both sides of 7/20/25/30 kW, 100 kW, 2025-02-25 and the control test |
 | `tests/properties.rs`, `tests/display.rs` | no panics, monotonicity, windows; every message |
 | `tests/data/` | the replay fixtures with `refresh.py`, the rate archive with `bnetza/extract.py`, their `NOTICE` |
@@ -63,8 +64,7 @@ just site        # the documentation site, with live reload
 3. **No defaults.** An input that changes a result is required or a stated fact; a missing fact
    is `Error::MissingFact`. The version is derived, never passed.
 4. **Data, not guesses.** A period without law or table is `Error::NoData`. A provision that is law
-   but awaits EU approval is computed and held (`Cited::held`); one that cannot be computed yet is
-   `Error::AwaitsStateAid`. Do not extrapolate.
+   but awaits EU approval is computed and held (`Cited::held`). Do not extrapolate.
 5. **Total.** No panic, no allocation, linear time on any input. Decimal arithmetic on caller
    values is checked.
 6. **Small and standalone.** No I/O, no clock, no stack vocabulary, no switch the statute does not

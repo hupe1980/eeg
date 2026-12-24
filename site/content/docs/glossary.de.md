@@ -93,7 +93,7 @@ text = "Zuschlag für Strom, der unter den gesetzlichen Voraussetzungen vor Ort 
 [[extra.terms]]
 term = "Mindesterlös"
 en = "minimum revenue"
-text = "Erlös, der in der Vorschau zum EEG 2027 bei der Berechnung des Refinanzierungsbeitrags erhalten bleibt."
+text = "Erlös, der nach dem EEG 2027 bei der Berechnung des Refinanzierungsbeitrags erhalten bleibt."
 
 [[extra.terms]]
 term = "Monatsmarktwert (MW)"
@@ -108,7 +108,7 @@ text = "Preis unter null im maßgeblichen Handelsintervall. Die Folgen regelt §
 [[extra.terms]]
 term = "Refinanzierungsbeitrag"
 en = "refinancing contribution"
-text = "In der Vorschau zum EEG 2027 vorgesehener Beitrag bei hohen Marktwerten."
+text = "Beitrag nach dem EEG 2027 bei hohen Marktwerten."
 
 [[extra.terms]]
 term = "Südregion"
@@ -133,7 +133,7 @@ text = "Betreiber der überregionalen Stromnetze. Sie veröffentlichen unter and
 [[extra.terms]]
 term = "Verzicht auf die Marktprämie"
 en = "premium waiver"
-text = "Erklärung mit Folgen für Prämienanspruch und Refinanzierungsbeitrag in der Vorschau zum EEG 2027."
+text = "Erklärung mit Folgen für Prämienanspruch und Refinanzierungsbeitrag nach § 21e EEG 2027."
 
 [[extra.terms]]
 term = "Volllastviertelstunde"

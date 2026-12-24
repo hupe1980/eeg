@@ -6,7 +6,6 @@ use eeg::rust_decimal::Decimal;
 use eeg::{ControlTest, Date, Error, FeedInCap, Kilowatt, LegacyControl, Plant, Solar};
 
 fn main() -> Result<(), Error> {
-    eprintln!("EEG 2027 limits are a preview based on BT-Drs. 21/9691.");
     // A 9.8 kWp roof commissioned 01.03.2027 with a feed-in tariff.
     let roof = Plant::solar(
         Solar::Building { full_feed_in: false },
@@ -30,7 +29,7 @@ fn main() -> Result<(), Error> {
         }
     }
 
-    // The preview keeps the 50% limit alongside remote control for a 30 kW roof.
+    // EEG 2027 keeps the 50% limit alongside remote control for a 30 kW roof.
     let larger = Plant::solar(
         Solar::Building { full_feed_in: false },
         Kilowatt::new(Decimal::from(30))?,

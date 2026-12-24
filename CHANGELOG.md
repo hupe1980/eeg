@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.0 (2026-12-24)
+
+EEG 2027 follows the promulgated text: BGBl. 2026 I Nr. 426, and Nr. 425 for § 8. The figures of
+0.6.0 are unchanged. Its payments stay held until EU approval (§ 104).
+
+### Breaking changes
+
+- `Plant::with_opt_in(effective)` takes the day the § 102 declaration takes effect.
+- `Plant::with_zero_feed_in(declared, withdrawn)` takes the day the declaration was withdrawn.
+- `Plant::fallback_tariff(day)` takes the delivery day.
+- `Rule::held_on(day)` replaces `Rule::held()`.
+- `Error::AwaitsStateAid` is gone: every provision awaiting approval is computed and held.
+
+### Added
+
+- The § 102 EEG 2027 opt-in of older plants: 0.6 ct/kWh more, every negative quarter hour zeroed
+  and support extended under § 51a, from the day it takes effect.
+- `Rule::regime_on(day)`: the version of § 51 that decides on a day.
+
+### Fixed
+
+- A zero-feed-in plant returns to its ordinary § 9 duties once the declaration is withdrawn.
+
 ## 0.6.0 (2026-12-21)
 
 ### Breaking changes

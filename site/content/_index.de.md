@@ -21,5 +21,5 @@ a = "Bei Inbetriebnahme am 15. August 2026 und Teileinspeisung beträgt der anzu
 
 [[extra.faq]]
 q = "Kann ich mit den Berechnungen zum EEG 2027 abrechnen?"
-a = "Nein. Die Vorschau dient der Simulation. Prüfen Sie vor der Abrechnung die verkündete Fassung und die erforderliche EU-Genehmigung."
+a = "Neue Zahlungsansprüche ab 2027 noch nicht. Das EEG 2027 gilt ab dem 1. Januar 2027, seine Zahlungsregeln dürfen nach § 104 aber erst nach der EU-Genehmigung angewandt werden. eeg berechnet diese Beträge und kennzeichnet den Vorbehalt. Einspeisegrenzen und Anschlussleistung gelten ohne Genehmigung."
 +++

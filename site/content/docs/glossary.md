@@ -147,7 +147,7 @@ en = "award"
 text = "The award in a tender, with the awarded value. Its date decides between the monthly and the annual market value; the earlier of commissioning and the bid date determines the § 51 regime. eeg: `Award`, `Tender::awarded`."
 +++
 
-References to EEG 2027 describe the [legislative preview](@/docs/eeg-2027.md).
+For EEG 2027 terms, see [payments from 2027](@/docs/eeg-2027.md).
 
 The EEG is German law, and its terms do not translate one to one. eeg's documentation uses the
 German term where an English one would be vague, and the API reference carries these terms as

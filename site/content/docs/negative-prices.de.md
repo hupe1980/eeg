@@ -6,7 +6,7 @@ weight = 30
 
 ## Welche Regel gilt?
 
-Ein früherer Gebotstermin kann die Einordnung ändern. Die Tabelle zeigt die Grundfälle vor der [Vorschau zum EEG 2027](@/docs/eeg-2027.de.md).
+Ein früherer Gebotstermin kann die Einordnung ändern. Anlagen mit Inbetriebnahme oder Gebotstermin vor dem 25. Februar 2025 können [in die Regel des EEG 2027 wechseln](@/docs/eeg-2027.de.md#wechsel-alterer-anlagen-ss-102).
 
 | Zeitraum | Regel | Wesentliche Ausnahmen |
 |---|---|---|
@@ -14,7 +14,8 @@ Ein früherer Gebotstermin kann die Einordnung ändern. Die Tabelle zeigt die Gr
 | 2016–2020 | Mindestens sechs negative Stunden in Folge | Wind unter 3 MW, sonst unter 500 kW, Pilotwind und bestimmte Demonstrationsvorhaben |
 | 2021–2022 | Mindestens vier Stunden | Unter 500 kW und Pilotwind |
 | 01.01.2023–24.02.2025 | Schwelle nach Lieferjahr | Unter 400 kW und Pilotwind |
-| Ab 25.02.2025 | Jede negative Viertelstunde | Unter 2 kW sowie unter 100 kW bis zum Ende des Einbaujahres des intelligenten Messsystems |
+| 25.02.2025–31.12.2026 | Jede negative Viertelstunde | Unter 2 kW sowie unter 100 kW bis zum Ende des Einbaujahres des intelligenten Messsystems |
+| 2027–2029 | Jede negative Viertelstunde | Unter 2 kW sowie unter 100 kW ohne Direktvermarktung bis zum Ende des Einbaujahres des intelligenten Messsystems |
 | Biogas mit Gebot ab 24.02.2025 nach § 51b | Preis höchstens 2 ct/kWh | Sonderregel für ausgeschriebene Anlagen |
 
 Bei `YearlyHours` gelten vier Stunden im Jahr 2023, drei in 2024 und 2025, zwei in 2026 und eine ab 2027. Für eine Folge über Silvester zählt das Jahr, in dem sie beginnt.
@@ -43,7 +44,7 @@ Das Vorzeichen des ungerundeten Mittels der vier Viertelstunden entscheidet. Sel
 
 ## Wann endet die Förderung?
 
-Bei gesetzlichen Werten endet die reguläre Förderung in der Regel am 31. Dezember des zwanzigsten Jahres nach der Inbetriebnahme. Für bezuschlagte Solar- und Windanlagen an Land gilt regelmäßig eine taggenaue Frist von 20 Jahren. Bei später Inbetriebnahme von Windanlagen kann die Frist bereits 30 Monate nach dem Zuschlag beginnen. Liefen diese am 1. Januar 2027 noch, sind es 36 Monate ([Vorschau](@/docs/eeg-2027.de.md)).
+Bei gesetzlichen Werten endet die reguläre Förderung in der Regel am 31. Dezember des zwanzigsten Jahres nach der Inbetriebnahme. Für bezuschlagte Solar- und Windanlagen an Land gilt regelmäßig eine taggenaue Frist von 20 Jahren. Bei später Inbetriebnahme von Windanlagen kann die Frist bereits 30 Monate nach dem Zuschlag beginnen. Liefen diese am 1. Januar 2027 noch, sind es 36 Monate (§ 100 Abs. 8 EEG 2027).
 
 {{ <snippet file="np-support.rs" /> }}
 

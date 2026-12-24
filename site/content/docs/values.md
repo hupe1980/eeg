@@ -18,7 +18,7 @@ the anzulegender Wert of the law in force at commissioning:
 | 2017 – 2022 | 750 kW | monthly (§ 49 EEG 2017 and 2021), none for buildings from 30.07.2022 |
 | 2023 – 2026 | 1 MW | half-yearly from 02/2024 (§ 49 EEG 2023) |
 
-See the [solar rate tables](@/docs/solar-rates.md) or the separate [2027 preview](@/docs/eeg-2027.md).
+See the [solar rate tables](@/docs/solar-rates.md) or the [values from 2027](@/docs/eeg-2027.md).
 For EEG 2023, the calculation has three steps.
 
 1. **Base values** of § 48 EEG 2023 as in force on 15 May 2024. Solarpaket I's version of
@@ -54,7 +54,7 @@ tariff and the limit above which the value comes from a tender.
 Supply the award with `with_tender` for tendered plants. For a statutory value outside
 the solar and wind coverage, use `with_value`. Solar commissioned before August 2014 without a stated
 value is `Error::NoData`. A value you state is final: it replaces the table, and an award with its site
-correction.
+correction. Only a [§ 102 opt-in](@/docs/eeg-2027.md#opting-in-as-an-older-plant-ss-102) still adds to it.
 
 ## Onshore wind: the award at the site
 
@@ -76,7 +76,7 @@ depends on the **site quality** (Gütefaktor): the site's yield in percent of th
 
 <!-- wind:end -->
 
-In the [EEG 2027 preview](@/docs/eeg-2027.md) the Südregion and the rest keep the rows of EEG 2023. Bids before
+Under [EEG 2027](@/docs/eeg-2027.md) the Südregion and the rest keep the rows of EEG 2023. Bids before
 2029 take the Mitte-Nord row in the Nordregion and the row "elsewhere" in Mitte-Nord. Anlage 4
 EEG 2027 lists the districts of each `Region`.
 
@@ -110,7 +110,7 @@ commissioning years, supply the final value. Site reassessment remains with the 
 | Method | Rule |
 |---|---|
 | `feed_in_tariff(day)` | value − 0.4 ct/kWh (solar, wind) or − 0.2 ct/kWh; only statutory plants up to 100 kW, otherwise `Error::NotEntitled`. EEG 2014: up to 500 kW if commissioned before 2016, and the 0.4 ct/kWh come off before the degression |
-| `fallback_tariff()` | the Ausfallvergütung: value − 20 %, rounded to two places; only above 100 kW, otherwise `Error::NotEntitled` |
+| `fallback_tariff(day)` | the Ausfallvergütung: value − 20 %, rounded to two places; only above 100 kW, otherwise `Error::NotEntitled` |
 
 The 100 kW count the capacity grouped under § 24 Abs. 1. A plant may stay in the Ausfallvergütung
 for three months in a row and six in a calendar year (§ 21 Abs. 1); counting them is yours.

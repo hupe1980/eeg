@@ -14,7 +14,7 @@ Die [Solartabellen](@/docs/solar-rates.de.md) reichen bis August 2014 zurück. S
 
 ## Wind an Land mit Zuschlag
 
-Nach § 36h wird der Zuschlagswert mit dem Korrekturfaktor für die Standortgüte multipliziert. Zwischen zwei Stützstellen wird linear interpoliert. Geben Sie die Güte in Prozent an, etwa 75 für 75 %. Wie weit die Korrektur nach unten reicht, hängt von der `Region` ab. Nordregion und Mitte-Nord unterscheidet erst die [Vorschau zum EEG 2027](@/docs/eeg-2027.de.md).
+Nach § 36h wird der Zuschlagswert mit dem Korrekturfaktor für die Standortgüte multipliziert. Zwischen zwei Stützstellen wird linear interpoliert. Geben Sie die Güte in Prozent an, etwa 75 für 75 %. Wie weit die Korrektur nach unten reicht, hängt von der `Region` ab. Nordregion und Mitte-Nord unterscheidet erst das [EEG 2027](@/docs/eeg-2027.de.md).
 
 {{ <snippet file="values-wind.rs" /> }}
 

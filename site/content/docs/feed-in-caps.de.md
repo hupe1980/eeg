@@ -12,14 +12,14 @@ a = "Mit der ersten erfolgreichen Testung der Steuerung durch den Netzbetreiber.
 
 [[extra.faq]]
 q = "Mit welcher Leistung wird ein neuer Solarpark nach § 8 EEG 2027 angeschlossen?"
-a = "Mit 70 % der installierten Leistung, in kapazitätslimitierten Gebieten mit 50 %. Anlagen mit Gebotstermin oder Inbetriebnahme vor dem 1. Juli 2027 und Dachanlagen sind ausgenommen. Grundlage ist das im Dezember 2026 beschlossene Netzpaket, eine Vorschau."
+a = "Mit 70 % der installierten Leistung, in kapazitätslimitierten Gebieten mit 50 %. Anlagen mit Gebotstermin oder Inbetriebnahme vor dem 1. Juli 2027 und Dachanlagen sind ausgenommen."
 +++
 
 `plant.feed_in_cap(tag)` liefert den maximalen Anteil in Prozent und die Pflicht zur Fernsteuerung. `ratio()` liefert den Faktor, etwa 0,6 für 60 %. Ohne festen Anteil kann weiterhin Fernsteuerung vorgeschrieben sein. Die Auswertung beginnt frühestens am 25. Februar 2025 und nie vor Inbetriebnahme.
 
 ## Welche Leistung zählt?
 
-Geben Sie mit `with_cap_group` die zusammenzufassende Solarleistung auf demselben Grundstück oder Gebäude innerhalb von zwölf Monaten an. Für die dauerhafte Grenze der Vorschau zählt der Anteil desselben Betreibers. Die Zusammenfassung für Zahlungen nach § 24 ist davon getrennt.
+Geben Sie mit `with_cap_group` die zusammenzufassende Solarleistung auf demselben Grundstück oder Gebäude innerhalb von zwölf Monaten an. Für die dauerhafte Grenze von 50 % ab 2027 zählt der Anteil desselben Betreibers. Die Zusammenfassung für Zahlungen nach § 24 ist davon getrennt.
 
 ## Solar von 2012 bis 2022
 
@@ -42,9 +42,9 @@ Ab 100 kW gilt Fernsteuerung. Zwischen 25 und unter 100 kW gilt ebenfalls Fernst
 
 {{ <snippet file="caps-2023.rs" /> }}
 
-## Vorschau ab 2027
+## Anlagen ab 2027
 
-Nach [BT-Drs. 21/9691](https://dserver.bundestag.de/btd/21/096/2109691.pdf) gelten für neue Anlagen folgende Grundfälle.
+Nach § 9 EEG 2027 ([BGBl. 2026 I Nr. 426](https://www.recht.bund.de/bgbl/1/2026/426/VO.html)) gelten für neue Anlagen folgende Grundfälle.
 
 | Leistung | Bis zur erfolgreichen Testung | Danach |
 |---|---|---|
@@ -56,7 +56,7 @@ Im zweiten Solarsegment bleiben bei 20 bis unter 100 kW desselben Betreibers dau
 
 {{ <snippet file="caps-2027.rs" /> }}
 
-Der Einbau allein beendet die vorübergehende Begrenzung nicht. Geben Sie den ersten erfolgreichen Test mit `ControlTest::Passed` an. Für zulässige Steckersolargeräte bis 2 kW und 800 VA gelten Ausnahmen. Eine erklärte Nulleinspeisung führt ab dem wirksamen Datum, frühestens ab 2027, auch für ältere Anlagen zu `FeedInCap::ZERO`.
+Der Einbau allein beendet die vorübergehende Begrenzung nicht. Geben Sie den ersten erfolgreichen Test mit `ControlTest::Passed` an. Für zulässige Steckersolargeräte bis 2 kW und 800 VA gelten Ausnahmen. Eine erklärte Nulleinspeisung führt ab dem wirksamen Datum, frühestens ab 2027, auch für ältere Anlagen zu `FeedInCap::ZERO`. Geben Sie sie mit `with_zero_feed_in(erklaert, zurueckgenommen)` an, `None` solange sie gilt. Wer einspeisen will, nimmt sie vorher zurück. Ab diesem Tag gilt wieder die allgemeine Grenze.
 
 ## Anschlussleistung nach § 8 EEG 2027
 
@@ -75,4 +75,4 @@ Der Einbau allein beendet die vorübergehende Begrenzung nicht. Geben Sie den er
 - **Gemeinsamer Verknüpfungspunkt.** Die Grenzen mehrerer Anlagen werden addiert. § 8 Abs. 1 S. 6 begrenzt die gemeinsame Einspeisung.
 - **§ 9 gilt daneben.** Eine Vereinbarung nach § 8a kann eine andere Grenze festlegen.
 
-Quelle ist das Netzpaket in der Fassung der [BT-Drs. 21/9679](https://dserver.bundestag.de/btd/21/096/2109679.pdf). § 8 steht nicht unter dem Genehmigungsvorbehalt des § 104.
+Quelle ist [BGBl. 2026 I Nr. 425](https://www.recht.bund.de/bgbl/1/2026/425/VO.html) (Art. 2). § 8 steht nicht unter dem Genehmigungsvorbehalt des § 104.

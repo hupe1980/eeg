@@ -1,4 +1,4 @@
-//! Export limits and remote control under § 9, including earlier solar installations and the EEG 2027 preview.
+//! Export limits and remote control under § 9 EEG 2023 and EEG 2027, earlier solar included.
 
 use core::fmt;
 
@@ -12,7 +12,6 @@ use crate::{Date, Error, Fact, Kilowatt, Plant, Solar, Subject, Technology, Vers
 /// share and the grid operator’s right to control output remotely.
 ///
 /// For grid-feeding solar installations commissioned in 2012–22, see [`LegacyControl`].
-/// The first table describes the EEG 2027 preview.
 ///
 /// | Plant, commissioned (or bid) from 2027 | Until the control test | From it |
 /// |---|---|---|
@@ -23,7 +22,7 @@ use crate::{Date, Error, Fact, Kilowatt, Plant, Solar, Subject, Technology, Vers
 /// | under 20 kW, not direct-marketed | 50 % second segment, else 60 % | remote control |
 /// | under 20 kW, direct-marketed | nothing | remote control |
 /// | plug-in device up to 2 kW | nothing | nothing |
-/// | declared zero-feed-in plant | zero | zero |
+/// | declared zero-feed-in plant, until the declaration is withdrawn | zero | zero |
 ///
 /// Between 20 and 100 kW the two duties stand together (§ 9 Abs. 2 S. 1 Nr. 2 lit. a "und"
 /// lit. b). The second segment is solar on a building, at a noise barrier, or in a garden
@@ -172,7 +171,8 @@ impl Plant {
     /// Dates before commissioning or before 2025-02-25 return [`Error::NoData`].
     /// Answers plants whose key date (commissioning, or an earlier bid date) is from 2027-01-01;
     /// plants of 2023 – 2026 for days from 2025-02-25, under § 9 EEG 2023 as amended then; and a
-    /// declared zero-feed-in plant of any age from 2027-01-01 (§ 100 Abs. 10 EEG 2027).
+    /// declared zero-feed-in plant of any age from 2027-01-01 (§ 100 Abs. 10 EEG 2027), while the
+    /// declaration stands ([`Plant::with_zero_feed_in`]).
     ///
     /// For grid-feeding solar commissioned in 2012–22, assessments start on 2025-02-25.
     /// Through 2020 sites up to 30 kW could choose remote control or a 70% limit.
@@ -185,8 +185,6 @@ impl Plant {
     /// ([`Plant::with_direct_marketing`]) and whether its control path is tested
     /// ([`Plant::with_control_test`]); [`Error::MissingFact`] names the one missing. The sizes are
     /// the plant's own unless [`Plant::with_cap_group`] states the § 9 Abs. 3 group.
-    ///
-    /// EEG 2027 follows BT-Drs. 21/9691, the text the Bundestag passed on 10.12.2026.
     ///
     /// ```
     /// use eeg::{ControlTest, Date, FeedInCap, Kilowatt, Plant, Solar};
@@ -209,13 +207,15 @@ impl Plant {
             return Err(Error::NoData { subject: Subject::FeedInCap, date: on });
         }
         let current = self.version() == Version::Eeg2027;
-        if let Some(declared) = self.zero_feed_in {
-            if current && on >= declared {
-                return cited(FeedInCap::ZERO, &[P27_9_2C, P27_3_36B]);
-            }
-            if !current && on >= declared && on >= EEG2027_FROM {
-                return cited(FeedInCap::ZERO, &[P27_100_10, P27_9_2C, P27_3_36B]);
-            }
+        let stands = |(declared, withdrawn): (Date, Option<Date>)| {
+            on >= declared.max(EEG2027_FROM) && withdrawn.is_none_or(|day| on < day)
+        };
+        if self.zero_feed_in.is_some_and(stands) {
+            return if current {
+                cited(FeedInCap::ZERO, &[P27_9_2C, P27_3_36B])
+            } else {
+                cited(FeedInCap::ZERO, &[P27_100_10, P27_9_2C, P27_3_36B])
+            };
         }
         if self.version() == Version::Eeg2023 {
             return self.feed_in_cap_2023(on);

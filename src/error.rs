@@ -23,12 +23,6 @@ pub enum Error {
         /// The provision that needs it.
         basis: Provision,
     },
-    /// The provision applies only once the EU approves it under state-aid law, and that
-    /// approval is not recorded.
-    AwaitsStateAid {
-        /// The provision held back.
-        basis: Provision,
-    },
     /// The law grants this plant no such payment.
     NotEntitled {
         /// The provision that limits it.
@@ -204,9 +198,6 @@ impl fmt::Display for Error {
         match self {
             Error::NoData { subject, date } => write!(f, "no data for {date}: {subject}"),
             Error::MissingFact { fact, basis } => write!(f, "{basis} needs a fact not stated: {fact}"),
-            Error::AwaitsStateAid { basis } => {
-                write!(f, "{basis} awaits EU state-aid approval and does not apply yet")
-            }
             Error::NotEntitled { basis } => write!(f, "not entitled under {basis}"),
             Error::InvalidDate { year, month, day } => {
                 write!(f, "not a date in 1900 – 2200: {year:04}-{month:02}-{day:02}")

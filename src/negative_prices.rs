@@ -99,6 +99,8 @@ pub struct Rule {
     exemptions: Option<Exemptions>,
     /// § 51b cited from EEG 2027: a plant of that version.
     eeg2027: bool,
+    /// The first day of a § 102 opt-in: [`Regime::Eeg2027`] from then on.
+    opt_in: Option<Date>,
 }
 
 /// The facts the exemptions of § 51 read, for a caller that knows them without the plant's
@@ -183,7 +185,7 @@ impl Regime {
     /// # Ok::<(), eeg::Error>(())
     /// ```
     pub const fn rule_without_exemptions(self) -> Rule {
-        Rule { regime: self, exemptions: None, eeg2027: matches!(self, Regime::Eeg2027) }
+        Rule { regime: self, exemptions: None, eeg2027: matches!(self, Regime::Eeg2027), opt_in: None }
     }
 
     /// The rule of this regime with the exemptions the facts grant: for a caller that knows the
@@ -213,7 +215,7 @@ impl Regime {
             }
             _ => {}
         }
-        Ok(Rule { regime: self, exemptions: Some(facts), eeg2027: self == Regime::Eeg2027 })
+        Ok(Rule { regime: self, exemptions: Some(facts), eeg2027: self == Regime::Eeg2027, opt_in: None })
     }
 }
 
@@ -224,15 +226,12 @@ impl Plant {
     /// The version of the negative-price rule this plant is under, chosen by commissioning, bid
     /// date and technology. Needs no exemption facts: for a cohort decision.
     ///
-    /// Never fails for a plant too old for one: that is [`Regime::NotApplicable`]. Fails with
-    /// [`Error::AwaitsStateAid`] for a declared § 100 Abs. 47 opt-in, and with [`Error::NoData`]
-    /// for a bid or a statutory plant commissioned after 2029-12-31, which § 51 Abs. 1 Nr. 2
-    /// EEG 2027 also zeroes by an intraday reference price not yet defined.
+    /// Never fails for a plant too old for one: that is [`Regime::NotApplicable`]. An opt-in
+    /// ([`Plant::with_opt_in`]) leaves it unchanged; [`Rule::regime_on`] follows it. Fails with
+    /// [`Error::NoData`] for a bid or a statutory plant commissioned after 2029-12-31, which § 51
+    /// Abs. 1 Nr. 2 EEG 2027 also zeroes by an intraday reference price not yet defined.
     #[doc(alias = "Kohorte")]
     pub fn regime(&self) -> Result<Regime, Error> {
-        if self.opt_in.is_some() {
-            return Err(Error::AwaitsStateAid { basis: P23_100_47 });
-        }
         let key = self.key_date();
         let biogas_51b = matches!(self.technology, Technology::Biomass(Fuel::Biogas))
             && self.tender.is_some_and(|t| t.bid_date >= BIOGAS_51B_BIDS_FROM);
@@ -266,7 +265,8 @@ impl Plant {
     /// Fails as [`Plant::regime`] does, and with [`Error::MissingFact`] for a plant of 2 – 100 kW
     /// (grouped): under the current EEG 2023 rule without a smart-meter statement; under
     /// [`Regime::Eeg2027`] without the sale form ([`Plant::with_direct_marketing`]), and, if not
-    /// direct-marketed, without a smart-meter statement.
+    /// direct-marketed, without a smart-meter statement. An opt-in that § 102 EEG 2027 does not
+    /// allow fails as [`Plant::with_opt_in`] says.
     ///
     /// ```
     /// use eeg::{Date, Kilowatt, Plant, Regime, Solar};
@@ -287,23 +287,33 @@ impl Plant {
             pilot_wind: self.pilot_wind,
             demonstration: self.demonstration,
         })?;
-        Ok(Rule { eeg2027: self.version() == Version::Eeg2027, ..rule })
+        Ok(Rule { eeg2027: self.version() == Version::Eeg2027, opt_in: self.opted_in()?, ..rule })
     }
 }
 
 impl Rule {
-    /// The version of the rule.
+    /// The version of the rule, from commissioning, bid and technology.
     pub fn regime(&self) -> Regime {
         self.regime
     }
 
-    /// The provision that holds the rule back, if one does: § 104 Abs. 1 for a plant under
-    /// EEG 2027 until the EU approval, as in [`Cited::held`](crate::Cited::held). What the rule
-    /// zeroes is then provisional too.
+    /// The version that decides on a Berlin day: [`regime`](Self::regime), or
+    /// [`Regime::Eeg2027`] once a § 102 opt-in has taken effect ([`Plant::with_opt_in`]).
+    pub fn regime_on(&self, day: Date) -> Regime {
+        if self.opted_in(day) { Regime::Eeg2027 } else { self.regime }
+    }
+
+    fn opted_in(&self, day: Date) -> bool {
+        self.opt_in.is_some_and(|from| day >= from)
+    }
+
+    /// The provision that holds the rule back on a Berlin day, if one does: § 104 Abs. 1 for a
+    /// plant under EEG 2027, or opted into its rule by that day, until the EU approval, as in
+    /// [`Cited::held`](crate::Cited::held). What the rule zeroes is then provisional too.
     ///
     /// [`Regime::TwoCents`] without a plant cannot tell which law it is under and answers `None`.
-    pub fn held(&self) -> Option<Provision> {
-        if self.eeg2027 { eeg2027_hold() } else { None }
+    pub fn held_on(&self, day: Date) -> Option<Provision> {
+        if self.eeg2027 || self.opted_in(day) { eeg2027_hold() } else { None }
     }
 
     /// The provision that exempts the plant on a Berlin day, if one does: it is then paid
@@ -328,7 +338,7 @@ impl Rule {
         let year = day.year();
         let pilot = wind && facts.pilot_wind;
         let below = |t: Decimal, kw: i64, wind_kw: i64| t < Decimal::from(if wind { wind_kw } else { kw });
-        Ok(match self.regime {
+        Ok(match self.regime_on(day) {
             Regime::NotApplicable | Regime::TwoCents => None,
             Regime::SixHours if year <= 2016 => {
                 (below(grouped, 500, 3000) || facts.demonstration).then_some(P14_24_3)
@@ -342,7 +352,8 @@ impl Rule {
             Regime::Eeg2027 => {
                 if grouped < Decimal::TWO && FESTLEGUNG_2KW.is_none_or(|d| year <= d.year()) {
                     Some(P27_51_2_NR2)
-                } else if grouped < Decimal::ONE_HUNDRED {
+                } else if grouped < Decimal::ONE_HUNDRED && !self.opted_in(day) {
+                    // An opt-in starts after the smart meter's year, which ends Nr. 1.
                     match facts.direct_marketing {
                         Some(true) => None,
                         None => {
@@ -391,26 +402,30 @@ impl Rule {
     /// (EEG 2014 in 2016, EEG 2017 to 2020, EEG 2021 from 2021). Fails as
     /// [`exemption_on`](Self::exemption_on).
     pub fn basis_on(&self, day: Date) -> Result<Basis, Error> {
-        if self.regime == Regime::NotApplicable {
+        let regime = self.regime_on(day);
+        if regime == Regime::NotApplicable {
             return Ok(Basis::from_slice(&[P14_24_3_NR1]));
         }
         if let Some(exemption) = self.exemption_on(day)? {
             return Ok(Basis::from_slice(&[exemption]));
         }
-        let base = match self.regime {
+        let base = match regime {
             Regime::SixHours if day.year() <= 2016 => Basis::from_slice(&[P14_24_1]),
             Regime::SixHours if day.year() <= 2020 => Basis::from_slice(&[P17_51_1]),
             Regime::SixHours => Basis::from_slice(&[P21_51_1, P21_100_2_NR13]),
             Regime::FourHours => Basis::from_slice(&[P21_51_1, P23_100_1]),
             Regime::YearlyHours => Basis::from_slice(&[P23_51_1_F25, P23_100_46]),
             Regime::EveryQuarterHour => Basis::from_slice(&[P23_51_1]),
+            Regime::Eeg2027 if self.opted_in(day) => {
+                return Ok(Basis::from_slice(&[P27_102, P27_51_1_NR1]));
+            }
             Regime::Eeg2027 => return Ok(Basis::from_slice(&[P27_51_1_NR1])),
             Regime::TwoCents if self.eeg2027 => return Ok(Basis::from_slice(&[P27_51B])),
             Regime::TwoCents | Regime::NotApplicable => {
                 return Ok(Basis::from_slice(&[P23_51B, P23_100_37]));
             }
         };
-        let abs_45 = match self.regime {
+        let abs_45 = match regime {
             Regime::EveryQuarterHour => day >= ABS_45_FROM && day < SWITCH_DAY,
             _ => day >= ABS_45_FROM,
         };
@@ -418,7 +433,8 @@ impl Rule {
     }
 
     /// How the rule decides on a Berlin day. A run across New Year takes the hours of the day
-    /// it starts on. Fails as [`exemption_on`](Self::exemption_on).
+    /// it starts on; one across the start of an opt-in counts in full for the hours before it.
+    /// Fails as [`exemption_on`](Self::exemption_on).
     pub fn granularity_on(&self, day: Date) -> Result<Granularity, Error> {
         if self.exemption_on(day)?.is_some() {
             return Ok(Granularity::NotApplicable);
@@ -428,7 +444,7 @@ impl Rule {
 
     /// The granularity with no exemption looked at.
     fn bare_granularity(&self, day: Date) -> Granularity {
-        match self.regime {
+        match self.regime_on(day) {
             Regime::NotApplicable => Granularity::NotApplicable,
             Regime::SixHours => Granularity::HourRuns { hours: 6 },
             Regime::FourHours => Granularity::HourRuns { hours: 4 },

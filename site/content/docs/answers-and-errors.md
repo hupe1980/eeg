@@ -14,8 +14,8 @@ Values come as `Cited<T>`: the answer and the provisions it rests on.
 {{ <snippet file="ae-value.rs" /> }}
 
 Check `held()` before extracting the amount. The example above uses EEG 2023 and has no hold.
-For a new payment covered by the [EEG 2027 preview](@/docs/eeg-2027.md), `held()` identifies
-§ 104 Abs. 1. The amount is provisional. `Rule::held()` does the same for negative prices.
+For a new payment under [EEG 2027](@/docs/eeg-2027.md), `held()` identifies
+§ 104 Abs. 1. The amount is provisional. `Rule::held_on(day)` does the same for negative prices.
 Feed-in and connection limits need no approval.
 
 `Provision` prints the German citation: paragraph, law, and the Fassung where the provision is
@@ -39,8 +39,7 @@ When a rule needs a fact that was not stated, it fails with
 | `InvalidRelease { date }` | the claimed removal falls outside the former choice, 7 kW site limit or statutory window | verify the [site and effective date](@/docs/feed-in-caps.md) |
 | `NoData { subject, date }` | the date or cohort is outside the available rules or tables | check [coverage](@/docs/coverage.md) and supply a published value where supported |
 | `MissingFact { fact, basis }` | a rule needs an unstated fact | ask for it |
-| `AwaitsStateAid { basis }` | the provision awaits EU approval (the § 100 Abs. 47 opt-in) | the declaration has no effect before the approval |
-| `NotEntitled { basis }` | the plant fails a condition for this payment or contribution | check the cited provision and the marketing arrangement |
+| `NotEntitled { basis }` | the plant fails a condition for this payment, contribution or opt-in | check the cited provision and the marketing arrangement |
 | `Gap`, `Duplicate`, `Unsorted`, `Misaligned`, `Resolution` | the price series is malformed at the named position | split or fix the series there |
 | `InvalidDate`, `InvalidDateText`, `InvalidCapacity`, `InvalidSweptArea`, `InvalidTime` | an input is not a value | fix the input |
 | `InvalidSiteQuality` | 2 % or less: a ratio was given | pass percent: 75, not 0.75 |

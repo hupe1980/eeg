@@ -6,7 +6,7 @@ weight = 50
 
 ## Was enthält ein Ergebnis?
 
-`Cited<T>` verbindet den Wert mit seiner Rechtsgrundlage. Prüfen Sie vor der Weiterverarbeitung `held()`. Ein Vorbehalt bleibt auch dann relevant, wenn der Betrag berechenbar ist. Für negative Preise nennt ihn `Rule::held()`.
+`Cited<T>` verbindet den Wert mit seiner Rechtsgrundlage. Prüfen Sie vor der Weiterverarbeitung `held()`. Ein Vorbehalt bleibt auch dann relevant, wenn der Betrag berechenbar ist. Für negative Preise nennt ihn `Rule::held_on(tag)`.
 
 {{ <snippet file="ae-value.rs" /> }}
 
@@ -20,8 +20,7 @@ weight = 50
 |---|---|
 | `MissingFact` | Fehlende Tatsache zur genannten Vorschrift erfragen |
 | `NoData` | [Abdeckung](@/docs/coverage.de.md) für Datum und Anlagentyp prüfen |
-| `NotEntitled` | Voraussetzungen der gewünschten Zahlung prüfen |
-| `AwaitsStateAid` | Entscheidung über die Genehmigung abwarten |
+| `NotEntitled` | Voraussetzungen der Zahlung oder des Wechsels nach § 102 prüfen |
 | `InvalidRelease` | Zulässigkeit, Gruppenleistung und Aufhebungsdatum nach § 100 Abs. 3a prüfen |
 | `Gap`, `Duplicate`, `Unsorted`, `Misaligned`, `Resolution` | Zeitstempel und Auflösung an der genannten Stelle korrigieren |
 | `InvalidDate`, `InvalidDateText`, `InvalidTime`, `InvalidCapacity`, `InvalidSweptArea` | Datum, Zeitraster, positive Leistung oder Rotorfläche prüfen |

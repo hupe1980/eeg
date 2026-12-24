@@ -130,7 +130,7 @@ proptest! {
         size in prop_oneof![1u32..250, Just(20), Just(100)], site_extra in 0u32..150, op_extra in 0u32..150,
         (y, m) in (2012i32..2029, 1u8..=12), on in (1900i32..=2200, 1u8..=12),
         direct in prop::option::of(any::<bool>()), test in prop::option::of(prop::option::of(2020i32..2035)),
-        zero in prop::option::of(2020i32..2035), plug in any::<bool>(), group in any::<bool>(), max in any::<bool>(),
+        zero in prop::option::of(2020i32..2035), kept in prop::option::of(0i32..9), plug in any::<bool>(), group in any::<bool>(), max in any::<bool>(),
     ) {
         let own = if max { Kilowatt::new(Decimal::MAX).unwrap() } else { Kilowatt::new(Decimal::from(size)).unwrap() };
         let mut plant = Plant::solar(kind, own, Date::ymd(y, m, 1).unwrap());
@@ -144,14 +144,14 @@ proptest! {
         if let Some(test) = test {
             plant = plant.with_control_test(test.map_or(ControlTest::Pending, |y| ControlTest::Passed(Date::ymd(y, 1, 1).unwrap())));
         }
-        if let Some(z) = zero { plant = plant.with_zero_feed_in(Date::ymd(z, 1, 1).unwrap()); }
+        if let Some(z) = zero { plant = plant.with_zero_feed_in(Date::ymd(z, 1, 1).unwrap(), kept.map(|k| Date::ymd(z + k, 1, 1).unwrap())); }
         if plug { plant = plant.with_plug_in(); }
         let day = Date::ymd(on.0, on.1, 1).unwrap();
         let cap = plant.feed_in_cap(day);
         let covered = day >= plant.commissioned() && day >= Date::ymd(2025, 2, 25).unwrap();
         if !covered {
             prop_assert!(matches!(cap, Err(Error::NoData { .. })), "{:?}", cap);
-        } else if zero.is_some_and(|z| Date::ymd(z, 1, 1).unwrap() <= day && day >= Date::ymd(2027, 1, 1).unwrap()) {
+        } else if zero.is_some_and(|z| Date::ymd(z, 1, 1).unwrap() <= day && kept.is_none_or(|k| day.year() < z + k) && day >= Date::ymd(2027, 1, 1).unwrap()) {
             prop_assert_eq!(cap.map(|c| c.into_value()), Ok(FeedInCap::ZERO));
         } else {
             prop_assert!(matches!(cap, Ok(_) | Err(Error::MissingFact { .. })), "{:?}", cap);
@@ -191,6 +191,37 @@ proptest! {
         }
     }
 
+    /// § 102: an opt-in is refused or asks for the smart meter, or raises the value by 0.6 ct/kWh
+    /// and zeroes every negative quarter hour from its day on; earlier days stay as they were.
+    #[test]
+    fn an_opt_in_changes_only_its_own_days(
+        plant in plants(), meter in smart_meter(), (y, m) in (2025i32..2032, 1u8..=12),
+        on in (2025i32..2035, 1u8..=12), price in price(),
+    ) {
+        let plain = meter.map_or(plant, |meter| plant.with_smart_meter(meter));
+        let from = Date::ymd(y, m, 1).unwrap();
+        let day = Date::ymd(on.0, on.1, 1).unwrap();
+        let opted = plain.with_opt_in(from);
+        let _ = (opted.missing_facts().count(), opted.extension(&[(2030, u32::MAX)]));
+        let (Ok(before), Ok(after)) = (plain.negative_price_rule(), opted.negative_price_rule()) else {
+            return Ok(());
+        };
+        if day < from {
+            prop_assert_eq!(after.basis_on(day), before.basis_on(day));
+            prop_assert_eq!(opted.applicable_value(day), plain.applicable_value(day));
+        } else {
+            let zeroed = after.zeroes(QuarterHour::start_of(day), price);
+            let exempt = after.exemption_on(day).unwrap().is_some();
+            prop_assert_eq!(zeroed, Ok(Some(price < Price::ZERO && !exempt)));
+            prop_assert!(after.held_on(day).is_some());
+            if let (Ok(old), Ok(new)) = (plain.applicable_value(day), opted.applicable_value(day)) {
+                if let Some(rise) = new.value().as_ct_per_kwh().checked_sub(old.value().as_ct_per_kwh()) {
+                    prop_assert_eq!(rise, Decimal::new(6, 1));
+                }
+            }
+        }
+    }
+
     #[test]
     fn nothing_panics(plant in plants(), prices in series(), quantities in prop::collection::vec(any::<i64>(), 0..300)) {
         let Ok(rule) = plant.negative_price_rule() else { return Ok(()) };
@@ -199,7 +230,7 @@ proptest! {
         let q = view.iter().map(|(q, _)| q).zip(quantities.iter().map(|n| if n % 7 == 0 { Decimal::MAX } else { Decimal::from(*n) }));
         let _ = view.sum_over(q);
         for (q, p) in &prices { let _ = rule.zeroes(*q, *p); }
-        let _ = (plant.applicable_value(billed()), plant.feed_in_tariff(billed()), plant.fallback_tariff(), plant.market_premium(billed(), Price::ct_per_kwh(Decimal::MIN)));
+        let _ = (plant.applicable_value(billed()), plant.feed_in_tariff(billed()), plant.fallback_tariff(billed()), plant.market_premium(billed(), Price::ct_per_kwh(Decimal::MIN)));
         let _ = plant.extension(&[(2025, u32::MAX), (2026, u32::MAX)]).map(|e| e.into_value().end_after(Date::ymd(2045, 12, 31).unwrap()));
     }
 
@@ -223,7 +254,7 @@ proptest! {
         }
         let roof = Plant::solar(Solar::Building { full_feed_in: false }, group, commissioned);
         for plant in [wind, roof, roof.with_tender(tender), roof.with_threshold_capacity(kw)] {
-            let _ = (plant.applicable_value(billed()), plant.feed_in_tariff(billed()), plant.fallback_tariff(), plant.tenant_supplement());
+            let _ = (plant.applicable_value(billed()), plant.feed_in_tariff(billed()), plant.fallback_tariff(billed()), plant.tenant_supplement());
             let _ = (plant.missing_facts().count(), plant.support_end());
             let _ = plant.extension(&[(y, u32::MAX), (i32::MAX, 1), (i32::MIN, 1)]);
         }
@@ -365,7 +396,7 @@ proptest! {
             prop_assert!(*paid.value() >= Price::ZERO || deduction < Price::ZERO);
             prop_assert!(paid.value().as_ct_per_kwh() <= Decimal::TEN || deduction < Price::ZERO);
         }
-        let _ = (plant.market_premium(day, market), plant.fallback_tariff(), plant.tenant_supplement());
+        let _ = (plant.market_premium(day, market), plant.fallback_tariff(day), plant.tenant_supplement());
         if let Ok(rb) = plant.refinancing_contribution(day, market) {
             let rb = rb.into_value();
             if let Ok(q) = rb.at(spot) {

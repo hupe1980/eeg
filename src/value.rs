@@ -146,10 +146,11 @@ impl Plant {
     }
 
     /// The anzulegender Wert for electricity fed in on `day`: the value every payment derives
-    /// from. Only roofs under 20 kW from 2027 change with the day; every other plant answers the
-    /// same for any day, and a day before commissioning is read as the commissioning year.
+    /// from. Only roofs under 20 kW from 2027 and plants with an opt-in ([`Plant::with_opt_in`],
+    /// 0.6 ct/kWh more from its day) change with the day; every other plant answers the same for
+    /// any day, and a day before commissioning is read as the commissioning year.
     ///
-    /// - A stated value ([`Plant::with_value`]) is the answer.
+    /// - A stated value ([`Plant::with_value`]) is the answer, before the 0.6 ct/kWh of an opt-in.
     /// - A tendered plant's value is its award. For onshore wind it is the award times the
     ///   correction factor of the site (§ 36h Abs. 1), interpolated between the statute's values
     ///   for the plant's version and rounded to two places (Abs. 5); it needs
@@ -194,14 +195,24 @@ impl Plant {
     /// ```
     #[doc(alias = "anzulegender Wert")]
     pub fn applicable_value(&self, day: Date) -> Result<Cited<Price>, Error> {
-        Ok(self.value_on(day)?.held_by(self.hold()))
+        Ok(self.value_on(day)?.held_by(self.hold_on(day)))
     }
 
     /// The value, not yet marked held.
     fn value_on(&self, day: Date) -> Result<Cited<Price>, Error> {
-        if self.opt_in.is_some() {
-            return Err(Error::AwaitsStateAid { basis: P23_100_47 });
+        self.raised(self.value_before_opt_in(day)?, day)
+    }
+
+    /// § 102 EEG 2027: 0.6 ct/kWh more from the day an opt-in takes effect.
+    fn raised(&self, value: Cited<Price>, day: Date) -> Result<Cited<Price>, Error> {
+        if self.opted_in()?.is_none_or(|from| day < from) {
+            return Ok(value);
         }
+        let raised = value.value().as_ct_per_kwh().checked_add(OPT_IN_RAISE).ok_or(Error::Overflow)?;
+        Ok(Cited::new(Price::ct_per_kwh(raised), value.basis().with(P27_102)))
+    }
+
+    fn value_before_opt_in(&self, day: Date) -> Result<Cited<Price>, Error> {
         let law = self.law();
         if let Some(v) = self.value {
             let basis = law.map(|l| Basis::from_slice(&[stated_value(l)])).unwrap_or(Basis::EMPTY);
@@ -342,8 +353,8 @@ impl Plant {
     /// must be at most 100 kW (§ 21 Abs. 1 Nr. 1); others get [`Error::NotEntitled`]. Above 100 kW the
     /// Ausfallvergütung, [`Plant::fallback_tariff`], is open to them.
     ///
-    /// The EEG 2027 preview covers only plants under 20 kW commissioned before 2031 here (§ 21 Abs. 1 S. 1 Nr. 1),
-    /// never a plug-in device (S. 2), and no roof under 20 kW from the day it was first assigned
+    /// Under EEG 2027 only plants under 20 kW commissioned before 2031 have one (§ 21 Abs. 1 S. 1
+    /// Nr. 1), never a plug-in device (S. 2), and no roof under 20 kW from the day it was first assigned
     /// to the market premium, if that was by 2028-12-31 (§ 21b Abs. 6,
     /// [`Plant::with_market_premium_since`]). A roof under 20 kW deducts 1 ct/kWh in 2027 and
     /// 2028, 0.5 in 2029 and 0.4 after (§ 53 Abs. 2). Held by § 104 Abs. 1.
@@ -354,18 +365,19 @@ impl Plant {
     #[doc(alias = "Einspeisevergütung")]
     pub fn feed_in_tariff(&self, day: Date) -> Result<Cited<Price>, Error> {
         match self.version() {
-            Version::Eeg2014 => self.feed_in_tariff_2014(),
-            Version::Eeg2027 => Ok(self.feed_in_tariff_2027(day)?.held_by(self.hold())),
-            _ => self.feed_in_tariff_since_2017(),
+            Version::Eeg2014 => self.feed_in_tariff_2014().and_then(|tariff| self.raised(tariff, day)),
+            Version::Eeg2027 => self.feed_in_tariff_2027(day),
+            _ => self.feed_in_tariff_since_2017(day),
         }
+        .map(|tariff| tariff.held_by(self.hold_on(day)))
     }
 
-    fn feed_in_tariff_since_2017(&self) -> Result<Cited<Price>, Error> {
+    fn feed_in_tariff_since_2017(&self, day: Date) -> Result<Cited<Price>, Error> {
         let law = self.tariff_law()?;
         if self.tender.is_some() || self.threshold_kw() > FEED_IN_MAX_KW {
             return Err(Error::NotEntitled { basis: feed_in_entitlement(law) });
         }
-        let value = self.value_on(self.commissioned)?;
+        let value = self.value_on(day)?;
         let tariff = value.value().checked_sub(Price::ct_per_kwh(self.deduction()))?;
         Ok(Cited::new(tariff, value.basis().with(feed_in_entitlement(law)).with(feed_in_deduction(law))))
     }
@@ -578,14 +590,14 @@ impl Plant {
         Ok(Cited::new(tariff.into_value(), basis))
     }
 
-    /// The Ausfallvergütung: the value less 20 %, rounded to two places (§ 53 Abs. 3).
+    /// The Ausfallvergütung on `day`: the value less 20 %, rounded to two places (§ 53 Abs. 3).
     ///
     /// Only for plants whose capacity counting for the threshold is more than 100 kW; smaller
     /// ones get [`Error::NotEntitled`]. At most three months in a row and six in a calendar year
     /// (§ 21 Abs. 1 Nr. 3 EEG 2023, Nr. 2 in EEG 2017 and 2021); counting them is the caller's.
     /// EEG 2027 has none (§ 21 Abs. 1): [`Error::NotEntitled`].
     #[doc(alias = "Ausfallvergütung")]
-    pub fn fallback_tariff(&self) -> Result<Cited<Price>, Error> {
+    pub fn fallback_tariff(&self, day: Date) -> Result<Cited<Price>, Error> {
         if self.eeg2027() {
             return Err(Error::NotEntitled { basis: P27_21_1 });
         }
@@ -594,12 +606,13 @@ impl Plant {
         if self.threshold_kw() <= FEED_IN_MAX_KW {
             return Err(Error::NotEntitled { basis: entitlement });
         }
-        let value = self.value_on(self.commissioned)?;
+        let value = self.value_on(day)?;
         let v = value.value().as_ct_per_kwh().checked_mul(FALLBACK_FACTOR).ok_or(Error::Overflow)?;
         Ok(Cited::new(
             Price::ct_per_kwh(v).round2(),
             value.basis().with(entitlement).with(fallback_deduction(law)),
-        ))
+        )
+        .held_by(self.hold_on(day)))
     }
 
     /// The Mieterstromzuschlag (§ 48a): paid on top, per kWh delivered to tenants in the building
@@ -609,7 +622,8 @@ impl Plant {
     /// and up to 1 MW from 2023, with the degression, blending and grouping of
     /// [`Plant::applicable_value`]. EEG 2027 continues the chain and pays larger plants for the
     /// share of 1 MW in their capacity (§ 48a S. 2): the answer is then the rate per kWh of the
-    /// whole delivery. Held by § 104 Abs. 1.
+    /// whole delivery. Held by § 104 Abs. 1. An opt-in under § 102 does not raise it: that adds to
+    /// the anzulegender Wert, and § 48a sets a value of its own.
     ///
     /// Other plants get [`Error::NotEntitled`], among them those with full feed-in, which deliver
     /// nothing on site; earlier plants get [`Error::NoData`].
@@ -745,7 +759,7 @@ impl Plant {
         let mv = self.market_value_basis()?;
         let premium = value.value().checked_sub(market_value)?.max(Price::ZERO);
         let rule = if self.eeg2027() { P27_ANLAGE1_3 } else { P23_23A };
-        Ok(Cited::new(premium, value.basis().with(rule).extend(*mv.basis())).held_by(self.hold()))
+        Ok(Cited::new(premium, value.basis().with(rule).extend(*mv.basis())).held_by(self.hold_on(day)))
     }
 
     /// The refinancing contribution (§ 21d EEG 2027) for electricity fed in on `day`, from the

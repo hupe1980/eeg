@@ -1,9 +1,9 @@
 [package]
 name = "eeg"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.85"
-description = "German renewable energy support (EEG) in Rust. Calculate feed-in tariffs, market premiums, negative-price periods and export limits with statutory citations. Exact decimals, no_std. EEG 2027 preview."
+description = "German renewable energy support (EEG) in Rust. Calculate feed-in tariffs, market premiums, negative-price periods and export limits with statutory citations. EEG 2014 to EEG 2027. Exact decimals, no_std."
 documentation = "https://docs.rs/eeg"
 homepage = "https://hupe1980.github.io/eeg/"
 repository = "https://github.com/hupe1980/eeg"

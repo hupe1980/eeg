@@ -31,13 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let since = since.ok_or("--since YYYY-MM-DD is required")?;
     let plant = Plant::solar(kind, kw, since);
     let on = on.unwrap_or(since);
-    if plant.version() == eeg::Version::Eeg2027 {
-        eprintln!("EEG 2027 preview (BT-Drs. 21/9691). For modelling only.");
-    }
 
     show("anzulegender Wert", plant.applicable_value(on));
     show("feed-in tariff", plant.feed_in_tariff(on));
-    show("Ausfallvergütung", plant.fallback_tariff());
+    show("Ausfallvergütung", plant.fallback_tariff(on));
     show("Mieterstromzuschlag", plant.tenant_supplement());
     println!("{:<20} {}", "market value", plant.market_value_basis()?);
     println!("{:<20} {}", "paid until", plant.support_end()?);

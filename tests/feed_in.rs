@@ -1,5 +1,4 @@
-//! § 9 EEG 2027 as passed by the Bundestag on 10.12.2026 (BT-Drs. 21/9691, Beschlüsse des
-//! 9. Ausschusses): every row of the table, both sides of 20 kW, 100 kW and the control test.
+//! § 9 EEG 2027 (BGBl. 2026 I Nr. 426): every row of the table, both sides of 20 kW, 100 kW and the control test.
 
 use eeg::{
     CapGroup, ControlTest, Date, Error, Fact, FeedInCap, Kilowatt, Law, Plant, Provision, Solar, Subject,
@@ -169,12 +168,31 @@ fn provision(para: &'static str) -> eeg::Provision {
 
 #[test]
 fn zero_feed_in_from_the_declaration() {
-    let roof = plant(ROOF, dec!(9.8)).with_zero_feed_in(d(2027, 3, 1));
+    let roof = plant(ROOF, dec!(9.8)).with_zero_feed_in(d(2027, 3, 1), None);
     assert_eq!(cap(&roof, d(2027, 3, 1)), FeedInCap::ZERO);
     assert_eq!(basis(&roof, d(2027, 3, 1)), "§ 9 Abs. 2c EEG 2027 · § 3 Nr. 36b EEG 2027");
-    let later = plant(ROOF, dec!(30)).with_zero_feed_in(d(2027, 3, 2));
+    let later = plant(ROOF, dec!(30)).with_zero_feed_in(d(2027, 3, 2), None);
     assert_eq!(cap(&later, d(2027, 3, 1)), FIFTY_REMOTE);
     assert_eq!(cap(&later, d(2027, 3, 2)), FeedInCap::ZERO);
+}
+
+/// The committee's report on § 3 Nr. 36b (BT-Drs. 21/9691, p. 192): an operator who wants to feed
+/// in must withdraw the declaration first.
+#[test]
+fn zero_feed_in_until_withdrawn() {
+    let roof = plant(ROOF, dec!(30)).with_zero_feed_in(d(2027, 3, 1), Some(d(2028, 6, 1)));
+    assert_eq!(cap(&roof, d(2028, 5, 31)), FeedInCap::ZERO);
+    assert_eq!(cap(&roof, d(2028, 6, 1)), FIFTY_REMOTE);
+    assert_eq!(cap(&roof, d(2030, 6, 1)), FIFTY_REMOTE);
+    // An older plant returns to § 9 EEG 2023.
+    let old = Plant::solar(ROOF, kw(dec!(9.8)), d(2024, 6, 1)).with_control_test(ControlTest::Pending);
+    let old = old.with_zero_feed_in(d(2026, 11, 1), Some(d(2028, 6, 1)));
+    assert_eq!(cap(&old, d(2026, 12, 31)), FeedInCap::NONE);
+    assert_eq!(cap(&old, d(2028, 5, 31)), FeedInCap::ZERO);
+    assert_eq!(cap(&old, d(2028, 6, 1)), FeedInCap::NONE);
+    // Withdrawn before it took effect: never zero.
+    let never = plant(ROOF, dec!(30)).with_zero_feed_in(d(2027, 4, 1), Some(d(2027, 4, 1)));
+    assert_eq!(cap(&never, d(2027, 4, 1)), FIFTY_REMOTE);
 }
 
 #[test]
@@ -182,7 +200,7 @@ fn no_duty_assessed_before_commissioning() {
     for year in [2026, 2027] {
         let start = d(year, 3, 1);
         let before = d(year, 2, 28);
-        let roof = Plant::solar(ROOF, kw(dec!(30)), start).with_zero_feed_in(before);
+        let roof = Plant::solar(ROOF, kw(dec!(30)), start).with_zero_feed_in(before, None);
         assert_eq!(
             roof.feed_in_cap(before),
             Err(Error::NoData { subject: Subject::FeedInCap, date: before })
@@ -194,7 +212,7 @@ fn no_duty_assessed_before_commissioning() {
 
 #[test]
 fn zero_feed_in_of_older_plants_from_2027() {
-    let old = Plant::solar(ROOF, kw(dec!(9.8)), d(2024, 6, 1)).with_zero_feed_in(d(2026, 11, 1));
+    let old = Plant::solar(ROOF, kw(dec!(9.8)), d(2024, 6, 1)).with_zero_feed_in(d(2026, 11, 1), None);
     assert_eq!(cap(&old, d(2027, 1, 1)), FeedInCap::ZERO);
     assert_eq!(
         basis(&old, d(2027, 1, 1)),
@@ -203,7 +221,7 @@ fn zero_feed_in_of_older_plants_from_2027() {
     // Before 2027 the declaration changes nothing: § 9 EEG 2023, and § 100 Abs. 3b for 2024.
     let untested = old.with_control_test(ControlTest::Pending);
     assert_eq!(cap(&untested, d(2026, 12, 31)), FeedInCap::NONE);
-    let declared_later = untested.with_zero_feed_in(d(2027, 5, 1));
+    let declared_later = untested.with_zero_feed_in(d(2027, 5, 1), None);
     assert_eq!(cap(&declared_later, d(2027, 4, 30)), FeedInCap::NONE);
     assert_eq!(cap(&declared_later, d(2027, 5, 1)), FeedInCap::ZERO);
     // A 2022 roof now asks which duties still apply.
@@ -376,7 +394,7 @@ mod eeg_2023 {
         let of_2025 = untested_tariff(roof(dec!(9.8), d(2025, 6, 1)));
         assert_eq!(cap(&of_2025, d(2027, 6, 1)), SIXTY);
         assert_eq!(basis(&of_2025, d(2027, 6, 1)), "§ 9 Abs. 2 S. 1 Nr. 3 EEG 2023 · § 100 Abs. 1 EEG 2027");
-        assert_eq!(cap(&of_2025.with_zero_feed_in(d(2027, 1, 1)), d(2027, 6, 1)), FeedInCap::ZERO);
+        assert_eq!(cap(&of_2025.with_zero_feed_in(d(2027, 1, 1), None), d(2027, 6, 1)), FeedInCap::ZERO);
         let bare = roof(dec!(9.8), d(2025, 6, 1));
         assert_eq!(
             bare.feed_in_cap(d(2026, 6, 1)),
@@ -497,7 +515,7 @@ mod legacy {
         assert_eq!(cap(&limited, on), REMOTE);
         assert_eq!(cap(&p.with_legacy_control(Released(d(2024, 1, 1))), on), REMOTE);
         assert!(basis(&p, d(2027, 1, 1)).contains("§ 100 Abs. 1 EEG 2027"));
-        assert_eq!(cap(&p.with_zero_feed_in(on), d(2027, 1, 1)), FeedInCap::ZERO);
+        assert_eq!(cap(&p.with_zero_feed_in(on, None), d(2027, 1, 1)), FeedInCap::ZERO);
         for y in [2025, 2027] {
             let day = d(y, 6, 1);
             for size in [dec!(9), dec!(30)] {

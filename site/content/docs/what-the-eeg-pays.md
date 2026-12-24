@@ -20,7 +20,7 @@ electricity and can receive a market premium instead.
 | Market premium assuming an annual solar market value of 4.508 | 8.10 − 4.508 = 3.592 |
 
 The premium supplements sales revenue. The actual selling price can differ from the
-published market value. See [payment options](@/docs/values.md) and the [EEG 2027 preview](@/docs/eeg-2027.md).
+published market value. See [payment options](@/docs/values.md) and the [EEG 2027 payments](@/docs/eeg-2027.md).
 
 The [negative-price rule](@/docs/negative-prices.md) can reduce the applicable value to **zero**.
 The [feed-in cap](@/docs/feed-in-caps.md) separately limits power at the grid connection.

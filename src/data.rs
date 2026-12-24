@@ -26,8 +26,8 @@ pub(crate) const EEG2023_FROM: Date = Date::new(2023, 1, 1);
 pub(crate) const CURRENT_51_FROM: Date = Date::new(2025, 2, 25);
 /// § 51b for tendered biogas with a Gebotstermin from here (§ 100 Abs. 37 S. 2 EEG 2023).
 pub(crate) const BIOGAS_51B_BIDS_FROM: Date = Date::new(2025, 2, 24);
-/// EEG 2027 applies from this commissioning or bid date (Art. 9, § 100 Abs. 1 EEG 2027): the
-/// Bundestag's text of 10.12.2026, BT-Drs. 21/9691 (Beschlüsse des 9. Ausschusses).
+/// EEG 2027 (Act of 21.12.2026, BGBl. 2026 I Nr. 426) applies from this commissioning or bid date
+/// (Art. 9, § 100 Abs. 1 EEG 2027).
 pub(crate) const EEG2027_FROM: Date = Date::new(2027, 1, 1);
 /// The day the EU Commission's state-aid approval of EEG 2027 was announced in the Bundesanzeiger
 /// (§ 104 Abs. 2 EEG 2027). None announced: every EEG 2027 payment is held (§ 104 Abs. 1).
@@ -94,7 +94,6 @@ pub(crate) const P23_100_37: Provision = p(Law::Eeg2023, "§ 100 Abs. 37");
 pub(crate) const P23_100_43: Provision = p(Law::Eeg2023, "§ 100 Abs. 43");
 pub(crate) const P23_100_45: Provision = p(Law::Eeg2023, "§ 100 Abs. 45");
 pub(crate) const P23_100_46: Provision = p(Law::Eeg2023, "§ 100 Abs. 46");
-pub(crate) const P23_100_47: Provision = p(Law::Eeg2023, "§ 100 Abs. 47");
 const P23_101_1: Provision = p(Law::Eeg2023, "§ 101 Abs. 1");
 const P23_48_1: Provision = p(Law::Eeg2023, "§ 48 Abs. 1");
 /// Garden plants (Solarpaket I, from 16.05.2024); not held by § 101 Abs. 1.
@@ -505,7 +504,7 @@ pub(crate) const P27_100_8: Provision = p27("§ 100 Abs. 8");
 pub(crate) const FULL_LOAD_QUARTER_HOURS: [u32; 12] =
     [87, 189, 340, 442, 490, 508, 498, 453, 371, 231, 118, 73];
 
-// ---- EEG 2027 payments (BT-Drs. 21/9691, Beschlüsse des 9. Ausschusses) -------------------
+// ---- EEG 2027 payments (BGBl. 2026 I Nr. 426) ---------------------------------------------
 
 pub(crate) const P27_20_1_S3: Provision = p27("§ 20 Abs. 1 S. 3");
 pub(crate) const P27_21_1: Provision = p27("§ 21 Abs. 1");
@@ -573,6 +572,9 @@ pub(crate) const P27_51A_1: Provision = p27("§ 51a Abs. 1");
 pub(crate) const P27_51A_2: Provision = p27("§ 51a Abs. 2");
 pub(crate) const P27_51B: Provision = p27("§ 51b");
 pub(crate) const P27_104_1: Provision = p27("§ 104 Abs. 1");
+/// § 102: an older plant that opts into §§ 51 and 51a has its value raised by this, in ct/kWh.
+pub(crate) const P27_102: Provision = p27("§ 102");
+pub(crate) const OPT_IN_RAISE: Decimal = ct(6, 1);
 
 /// What holds an EEG 2027 payment back: § 104 Abs. 1 until the approval is announced.
 pub(crate) const fn eeg2027_hold() -> Option<Provision> {
@@ -651,7 +653,7 @@ pub(crate) fn degressed_2027(base: Decimal, commissioned: Date) -> (Decimal, boo
     (value, steps > 0)
 }
 
-// ---- § 8 EEG 2027 (BT-Drs. 21/9679, Beschlüsse des 9. Ausschusses) -----------------------
+// ---- § 8 EEG 2027 (BGBl. 2026 I Nr. 425 Art. 2) -------------------------------------------
 
 /// π to 28 decimals (`rust_decimal` has it only with its `maths` feature).
 pub(crate) const PI: Decimal = Decimal::from_parts(1102470953, 185874565, 1703060790, false, 28);
@@ -674,7 +676,7 @@ pub(crate) const P27_8_1_S5_NR2: Provision = p27("§ 8 Abs. 1 S. 5 Nr. 2");
 pub(crate) const P27_8_1A_NR1: Provision = p27("§ 8 Abs. 1a Nr. 1");
 pub(crate) const P27_8_1A_NR2: Provision = p27("§ 8 Abs. 1a Nr. 2");
 
-// ---- § 9 EEG 2027 (BT-Drs. 21/9691, Beschlüsse des 9. Ausschusses) -----------------------
+// ---- § 9 EEG 2027 (BGBl. 2026 I Nr. 426) ---------------------------------------------------
 
 /// § 9 Abs. 2 S. 1 Nr. 2 and 3: the bands of the temporary caps, in kW.
 pub(crate) const CAP_SMALL_KW: Decimal = Decimal::from_parts(20, 0, 0, false, 0);

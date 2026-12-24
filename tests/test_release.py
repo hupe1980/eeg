@@ -19,7 +19,7 @@ class Release(unittest.TestCase):
         self.review = release["read_review"]()
         self.review.update(reviewer="Test reviewer", reviewed=date.today())
         for name, row in self.review["rules"].items():
-            for field in ("model", "approval", "scope", "decision", "applies_from", "before", "after"):
+            for field in ("approval", "scope", "decision", "applies_from", "before", "after"):
                 row.pop(field, None)
             if name in release["AID"]:
                 row["approval"] = "pending"
@@ -34,23 +34,6 @@ class Release(unittest.TestCase):
 
     def issues(self):
         return "\n".join(check(self.review, [self.example]))
-
-    def test_model_requires_specific_source_and_pending_approval(self):
-        row = self.review["rules"]["payments"]
-        del row["gazette"]
-        row.update(model=release["MODEL"], comparison="modelling-only")
-        self.bind()
-        self.assertEqual(self.issues(), "")
-        row["approval"] = "approved"
-        self.assertIn("modelling-only", self.issues())
-        row.update(approval="pending", model="https://example.com")
-        self.assertIn("modelling-only", self.issues())
-
-    def test_model_cannot_replace_existing_law(self):
-        row = self.review["rules"]["wind"]
-        del row["gazette"]
-        row.update(comparison="modelling-only", model=release["MODEL"])
-        self.assertIn("modelling-only", self.issues())
 
     def test_draft(self):
         for row in self.review["rules"].values():

@@ -7,6 +7,7 @@ use rust_decimal::Decimal;
 use crate::connection::GridArea;
 use crate::data::*;
 use crate::feed_in::{CapGroup, ControlTest, LegacyControl};
+use crate::negative_prices::Regime;
 use crate::provision::Provision;
 use crate::{Date, Error, Fact, Kilowatt, Law, Price};
 
@@ -332,7 +333,7 @@ pub struct Plant {
     pub(crate) control_test: Option<ControlTest>,
     pub(crate) direct_marketing: Option<bool>,
     pub(crate) cap_group: Option<CapGroup>,
-    pub(crate) zero_feed_in: Option<Date>,
+    pub(crate) zero_feed_in: Option<(Date, Option<Date>)>,
     pub(crate) plug_in: bool,
     pub(crate) premium_since: Option<Date>,
     pub(crate) waiver: Option<Date>,
@@ -452,13 +453,54 @@ impl Plant {
         self
     }
 
-    /// The operator declared the current §§ 51, 51a applicable (§ 100 Abs. 47) on this date.
-    /// The declaration awaits EU state-aid approval: the value and the negative-price rule then
-    /// fail with [`Error::AwaitsStateAid`] rather than ignore it.
+    /// The operator opted an older plant into §§ 51 and 51a EEG 2027, with effect from this day
+    /// (§ 102 EEG 2027): the value rises by 0.6 ct/kWh, and every negative quarter hour is zeroed.
+    /// Both begin on that day and are held by § 104 Abs. 1. The declaration is irrevocable.
+    ///
+    /// Open to plants whose own rule needs a run of negative hours, or that have none: those
+    /// commissioned or bid before 2025-02-25. It takes effect at the earliest on 1 January after
+    /// the year the smart meter was installed ([`Plant::with_smart_meter`]), and not before 2027.
+    /// Otherwise value and rule fail with [`Error::NotEntitled`]; without a statement on the
+    /// smart meter, with [`Error::MissingFact`].
+    ///
+    /// ```
+    /// use eeg::{Date, Kilowatt, Plant, Price, QuarterHour, SmartMeter, Solar};
+    /// use rust_decimal_macros::dec;
+    /// let effective = Date::ymd(2027, 1, 1)?;
+    /// let plant = Plant::solar(Solar::Building { full_feed_in: false }, Kilowatt::new(dec!(300))?, Date::ymd(2023, 6, 1)?)
+    ///     .with_smart_meter(SmartMeter::Installed(Date::ymd(2026, 5, 4)?))
+    ///     .with_opt_in(effective);
+    /// let ct = |day| plant.applicable_value(day).map(|value| value.value().as_ct_per_kwh());
+    /// assert_eq!(ct(effective)? - ct(Date::ymd(2026, 12, 31)?)?, dec!(0.6));
+    ///
+    /// let rule = plant.negative_price_rule()?;
+    /// assert_eq!(rule.zeroes(QuarterHour::start_of(effective), Price::ct_per_kwh(dec!(-0.01)))?, Some(true));
+    /// # Ok::<(), eeg::Error>(())
+    /// ```
     #[must_use]
-    pub fn with_opt_in(mut self, declared: Date) -> Plant {
-        self.opt_in = Some(declared);
+    #[doc(alias = "§ 102")]
+    pub fn with_opt_in(mut self, effective: Date) -> Plant {
+        self.opt_in = Some(effective);
         self
+    }
+
+    /// The first day of a § 102 opt-in, if one was declared, with its conditions checked.
+    pub(crate) fn opted_in(&self) -> Result<Option<Date>, Error> {
+        let Some(from) = self.opt_in else { return Ok(None) };
+        let open = matches!(
+            self.regime()?,
+            Regime::NotApplicable | Regime::SixHours | Regime::FourHours | Regime::YearlyHours
+        );
+        if !open || from < EEG2027_FROM {
+            return Err(Error::NotEntitled { basis: P27_102 });
+        }
+        let metered = match self.smart_meter {
+            None => return Err(Error::MissingFact { fact: Fact::SmartMeter, basis: P27_102 }),
+            Some(SmartMeter::None) => false,
+            Some(SmartMeter::Installed(d)) => from.year() > d.year(),
+            Some(SmartMeter::InstalledBefore(year)) => from.year() >= year,
+        };
+        if metered { Ok(Some(from)) } else { Err(Error::NotEntitled { basis: P27_102 }) }
     }
 
     /// A pilot wind turbine, exempt from § 51 from EEG 2017 until 24.02.2025: on land one
@@ -496,8 +538,8 @@ impl Plant {
     }
 
     /// Whether the operator sells the electricity through direct marketing (Direktvermarktung)
-    /// on the day in question. This can affect temporary § 9 limits and the § 51 exemption
-    /// in the EEG 2027 preview.
+    /// on the day in question. It decides temporary § 9 limits and, under EEG 2027, the § 51
+    /// exemption and the refinancing contribution.
     #[must_use]
     #[doc(alias = "Direktvermarktung")]
     pub fn with_direct_marketing(mut self, direct: bool) -> Plant {
@@ -512,13 +554,16 @@ impl Plant {
         self
     }
 
-    /// The operator declared to the grid operator, on this date, that the plant feeds in
-    /// nothing (Nulleinspeiseanlage, § 3 Nr. 36b EEG 2027). Outside every § 9 cap from then on;
-    /// for a plant commissioned before 2027, from 2027-01-01 (§ 100 Abs. 10 EEG 2027).
+    /// The operator `declared` to the grid operator that the plant feeds in nothing
+    /// (Nulleinspeiseanlage, § 3 Nr. 36b EEG 2027). Outside every § 9 cap from that day; for a
+    /// plant commissioned before 2027, from 2027-01-01 (§ 100 Abs. 10 EEG 2027).
+    ///
+    /// `withdrawn` is the first day the declaration no longer stands, `None` while it does. An
+    /// operator must withdraw it before exporting; the ordinary § 9 duties return that day.
     #[must_use]
     #[doc(alias = "Nulleinspeiseanlage")]
-    pub fn with_zero_feed_in(mut self, declared: Date) -> Plant {
-        self.zero_feed_in = Some(declared);
+    pub fn with_zero_feed_in(mut self, declared: Date, withdrawn: Option<Date>) -> Plant {
+        self.zero_feed_in = Some((declared, withdrawn));
         self
     }
 
@@ -633,6 +678,11 @@ impl Plant {
     /// announced, for every plant under EEG 2027.
     pub(crate) fn hold(&self) -> Option<Provision> {
         if self.version() == Version::Eeg2027 { eeg2027_hold() } else { None }
+    }
+
+    /// What holds the value on a day back: also § 104 Abs. 1 for a plant opted in by then.
+    pub(crate) fn hold_on(&self, day: Date) -> Option<Provision> {
+        if self.opt_in.is_some_and(|from| day >= from) { eeg2027_hold() } else { self.hold() }
     }
 
     /// A plug-in solar device of at most 2 kW (§ 3 Nr. 43 EEG 2027 with the 800 VA of

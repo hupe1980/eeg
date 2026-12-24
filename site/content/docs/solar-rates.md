@@ -241,5 +241,5 @@ Mieterstromzuschlag, up to 100 kW:
 | 01/2023 – 12/2026 | § 48 EEG 2023 as in force on 15.05.2024 | § 49 Abs. 1 EEG 2023: 1 % on 1 February and 1 August from 2024 |
 
 The values are chained unrounded and rounded once to two places. For later cohorts, see the
-[EEG 2027 preview](@/docs/eeg-2027.md). Compare the historical figures with the
+[EEG 2027 payments](@/docs/eeg-2027.md). Compare the historical figures with the
 [Bundesnetzagentur publications](https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/ErneuerbareEnergien/EEG_Foerderung/start.html).

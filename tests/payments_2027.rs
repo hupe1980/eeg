@@ -1,4 +1,4 @@
-//! EEG 2027 payments (BT-Drs. 21/9691, Beschlüsse des 9. Ausschusses): §§ 21, 21b, 21d, 23b,
+//! EEG 2027 payments (BGBl. 2026 I Nr. 426): §§ 21, 21b, 21d, 23b,
 //! 25, 48, 49, 51, 51a, 53, Anlage 1, each held by § 104 Abs. 1 until the EU approval.
 
 use eeg::rust_decimal::Decimal;
@@ -335,7 +335,7 @@ fn plug_in_devices_and_the_fallback() {
     );
     assert_eq!(value(&device, day), dec!(8.00));
     let big = solar(Solar::Other, dec!(150), d(2027, 3, 1));
-    assert_eq!(big.fallback_tariff(), Err(Error::NotEntitled { basis: p("§ 21 Abs. 1") }));
+    assert_eq!(big.fallback_tariff(d(2027, 6, 1)), Err(Error::NotEntitled { basis: p("§ 21 Abs. 1") }));
 }
 
 /// Anlage 1 Nr. 3 and 4.

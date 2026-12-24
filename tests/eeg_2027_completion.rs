@@ -1,6 +1,6 @@
 //! EEG 2027 beside the payments of `payments_2027.rs`: the connection limit of § 8, onshore wind
 //! under §§ 36h and 36i with § 100 Abs. 8, the tenant supplement of § 48a, and the exact scope of
-//! § 104 Abs. 1. BT-Drs. 21/9691 and 21/9679, Beschlüsse des 9. Ausschusses.
+//! § 104 Abs. 1. BGBl. 2026 I Nr. 426, § 8 from Nr. 425.
 
 use eeg::rust_decimal::Decimal;
 use eeg::{
@@ -236,7 +236,7 @@ fn the_exact_scope_of_the_hold() {
             ("market value", park.market_value_basis().unwrap().held()),
             ("support end", park.support_end().unwrap().held()),
             ("extension", park.extension(&[]).unwrap().held()),
-            ("§ 51 rule", park.negative_price_rule().unwrap().held()),
+            ("§ 51 rule", park.negative_price_rule().unwrap().held_on(day)),
         ]
     };
     let hold = Some(p("§ 104 Abs. 1"));
@@ -263,7 +263,7 @@ fn the_exact_scope_of_the_hold() {
         let wind = tendered(bid);
         assert_eq!(wind.applicable_value(day).unwrap().held(), expected, "{bid}");
         assert_eq!(wind.support_end().unwrap().held(), expected, "{bid}");
-        assert_eq!(wind.negative_price_rule().unwrap().held(), expected, "{bid}");
+        assert_eq!(wind.negative_price_rule().unwrap().held_on(day), expected, "{bid}");
     }
 
     // Part 2 applies at once.
@@ -275,10 +275,10 @@ fn the_exact_scope_of_the_hold() {
     let biogas =
         Plant::new(Technology::Biomass(Fuel::Biogas), Kilowatt::new(dec!(500)).unwrap(), d(2028, 6, 1))
             .with_tender(Tender::awarded(d(2027, 4, 1), d(2027, 6, 1), ct(dec!(19))));
-    assert_eq!(biogas.negative_price_rule().unwrap().held(), hold);
-    assert_eq!(Regime::Eeg2027.rule_without_exemptions().held(), hold);
-    assert_eq!(Regime::TwoCents.rule_without_exemptions().held(), None);
-    assert_eq!(Regime::EveryQuarterHour.rule_without_exemptions().held(), None);
+    assert_eq!(biogas.negative_price_rule().unwrap().held_on(day), hold);
+    assert_eq!(Regime::Eeg2027.rule_without_exemptions().held_on(day), hold);
+    assert_eq!(Regime::TwoCents.rule_without_exemptions().held_on(day), None);
+    assert_eq!(Regime::EveryQuarterHour.rule_without_exemptions().held_on(day), None);
 }
 
 /// § 21b Abs. 6: assigned to the market premium by 2028-12-31, both sides of the day. § 51 Abs. 1:

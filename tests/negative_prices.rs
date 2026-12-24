@@ -371,13 +371,6 @@ fn six_hour_exemptions() {
 }
 
 #[test]
-fn opt_in_is_refused_until_approved() {
-    let plant = rooftop(dec!(750), d(2012, 6, 1)).with_opt_in(d(2026, 1, 1));
-    let Err(Error::AwaitsStateAid { basis }) = plant.negative_price_rule() else { panic!() };
-    assert_eq!(basis.to_string(), "§ 100 Abs. 47 EEG 2023");
-}
-
-#[test]
 fn hour_rules_need_the_series() {
     let rule = rooftop(dec!(750), d(2023, 6, 1)).negative_price_rule().unwrap();
     assert_eq!(rule.zeroes(at(d(2026, 5, 1), 12), Price::eur_per_mwh(dec!(-1))), Ok(None));
@@ -517,8 +510,8 @@ fn cohort_needs_no_exemption_facts() {
         Regime::EveryQuarterHour.rule(facts(SOLAR, dec!(50), None)),
         Err(Error::MissingFact { fact: Fact::SmartMeter, .. })
     ));
-    let opted = rooftop(dec!(50), d(2023, 6, 1)).with_opt_in(d(2025, 6, 1));
-    assert!(matches!(opted.regime(), Err(Error::AwaitsStateAid { .. })));
+    let opted = rooftop(dec!(50), d(2023, 6, 1)).with_opt_in(d(2027, 1, 1));
+    assert_eq!(opted.regime(), Ok(Regime::YearlyHours));
 }
 
 #[test]

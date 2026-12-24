@@ -54,7 +54,7 @@ impl fmt::Display for ConnectionLimit {
 
 impl Plant {
     /// The most this plant may feed in at its connection point under § 8 Abs. 1 S. 4 – 6 and
-    /// Abs. 1a EEG 2027, a preview of BT-Drs. 21/9679.
+    /// Abs. 1a EEG 2027 (BGBl. 2026 I Nr. 425).
     ///
     /// | Plant under EEG 2027 | Open area | Capacity-limited area |
     /// |---|---|---|

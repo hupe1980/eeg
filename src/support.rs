@@ -86,7 +86,7 @@ impl Plant {
     ///   Abs. 1, 188 Abs. 2 BGB).
     /// - For tendered onshore wind the 20 years start at the latest 36 months after the award was
     ///   announced, even if the plant is commissioned later (§ 36i EEG 2027); 30 months for an
-    ///   award whose 30 months had run out before 2027 (§ 100 Abs. 8 EEG 2027, a preview).
+    ///   award whose 30 months had run out before 2027 (§ 100 Abs. 8 EEG 2027).
     ///
     /// - Before 2014-08-01 the 20 years run past the commissioning year under the plant's own law
     ///   (§ 9 Abs. 1 EEG 2000, § 12 Abs. 3 EEG 2004, § 21 Abs. 2 EEG 2009 and EEG 2012); a plant
@@ -160,20 +160,28 @@ impl Plant {
     /// by the zeroed hours (quarter hours / 4) rounded up to days; under the current version every plant, by the quarter hours rounded up to days — and solar by half of them
     /// rounded up, as Volllastviertelstunden. The six-hour rule and § 51b have no extension.
     ///
+    /// Once opted into EEG 2027 ([`Plant::with_opt_in`]), the answer is § 51a EEG 2027 for the years
+    /// from the opt-in, held. For a year it starts within, count from its first day. Zeroed time
+    /// before it extends a tendered plant as without the opt-in: ask the plant without it for
+    /// those years, and chain [`Extension::end_after`].
+    ///
     /// The count must be the plant's own: for the current version until 30.09.2025 every zeroed
     /// hour counts as four quarter hours. The TSOs' published 2025 count starts on 01.10.2025.
     #[doc(alias = "§ 51a")]
     pub fn extension(&self, zeroed_per_year: &[(i32, u32)]) -> Result<Cited<Extension>, Error> {
         let rule = self.negative_price_rule()?;
-        let first = self.commissioned.year();
+        let last = self.commissioned.year() + EXTENSION_YEARS;
+        let opt_in = self.opted_in()?;
+        let first = opt_in.map_or(self.commissioned.year(), Date::year);
+        let regime = if opt_in.is_some() { Regime::Eeg2027 } else { rule.regime() };
         let quarter_hours: u64 = zeroed_per_year
             .iter()
-            .filter(|(y, _)| (first..=first + EXTENSION_YEARS).contains(y))
+            .filter(|(y, _)| (first..=last).contains(y))
             .map(|(_, n)| u64::from(*n))
             .sum();
         let days = |units: u64, per_day: u64| u32::try_from(units.div_ceil(per_day)).unwrap_or(u32::MAX);
         let tendered = self.tender.is_some();
-        let (ext, basis) = match rule.regime() {
+        let (ext, basis) = match regime {
             Regime::FourHours if tendered => {
                 (Extension::Days(days(quarter_hours.div_ceil(4), 24)), Basis::from_slice(&[P21_51A_1]))
             }
@@ -202,6 +210,10 @@ impl Plant {
             Regime::SixHours => (Extension::None, Basis::from_slice(&[P21_100_2_NR13])),
             Regime::NotApplicable => (Extension::None, Basis::from_slice(&[P14_24_3_NR1])),
         };
-        Ok(Cited::new(ext, basis).held_by(self.hold()))
+        let (basis, hold) = match opt_in {
+            Some(day) => (Basis::from_slice(&[P27_102]).extend(basis), self.hold_on(day)),
+            None => (basis, self.hold()),
+        };
+        Ok(Cited::new(ext, basis).held_by(hold))
     }
 }

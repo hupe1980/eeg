@@ -3,9 +3,10 @@
 //!
 //! [English guide](https://hupe1980.github.io/eeg/docs/) · [Deutsch](https://hupe1980.github.io/eeg/de/docs/)
 //!
-//! The [EEG 2027 preview](https://dserver.bundestag.de/btd/21/096/2109691.pdf) models
-//! the Bundestag text for simulation only, [§ 8](https://dserver.bundestag.de/btd/21/096/2109679.pdf)
-//! included. [`Cited::held`] and [`Rule::held`] identify approval conditions.
+//! EEG 2027 ([BGBl. 2026 I Nr. 426](https://www.recht.bund.de/bgbl/1/2026/426/VO.html), § 8 from
+//! [Nr. 425](https://www.recht.bund.de/bgbl/1/2026/425/VO.html)) applies from 2027-01-01. Its
+//! payments may be applied only after EU approval: until then [`Cited::held`] and
+//! [`Rule::held_on`] name § 104 Abs. 1. Connection limits and feed-in caps need no approval.
 //! An absent hold alone does not establish entitlement.
 //!
 //! | Task | Start with |
@@ -19,13 +20,14 @@
 //! | Find the last day of support | [`Plant::support_end`], [`Plant::extension`] |
 //! | Check export limits and remote control | [`Plant::feed_in_cap`] |
 //! | Size a grid connection (§ 8 EEG 2027) | [`Plant::connection_limit`] |
-//! | Model EEG 2027 payments | [`Plant::pass_through`], [`Plant::refinancing_contribution`] |
+//! | Opt an older plant into §§ 51, 51a EEG 2027 | [`Plant::with_opt_in`] |
+//! | Calculate EEG 2027 payments | [`Plant::pass_through`], [`Plant::refinancing_contribution`] |
 //!
 //! # Example
 //!
 //! A positive quarter hour can still be part of a negative hour under § 51.
 //!
-//! The example uses `cargo add eeg@0.6 rust_decimal rust_decimal_macros`.
+//! The example uses `cargo add eeg@0.7 rust_decimal rust_decimal_macros`.
 //!
 //! ```
 //! use eeg::{Date, Kilowatt, Plant, Price, QuarterHour, Solar, Status};
@@ -58,8 +60,7 @@
 //! - **Cited.** Payment amounts carry their provisions in [`Cited`]. For negative prices use [`Rule::basis_on`].
 //! - **Data, not guesses.** A period without law or table is refused ([`Error::NoData`]). A
 //!   provision that is law but awaits EU state-aid approval is computed and held
-//!   ([`Cited::held`]); one that cannot be computed before it is refused
-//!   ([`Error::AwaitsStateAid`]).
+//!   ([`Cited::held`]).
 //! - **Small.** `no_std`, no allocation, no I/O, one dependency (`rust_decimal`).
 //!
 //! # Not legal advice
@@ -129,7 +130,7 @@ mod site_snippets {
     }
     snippets! {
         AeFacts = "ae-facts.rs", AeValue = "ae-value.rs", CapsLegacy = "caps-legacy.rs", Caps2023 = "caps-2023.rs",
-        Caps2027 = "caps-2027.rs", ConnectionLimit = "connection-limit.rs", Eeg2027PostSupport = "eeg2027-post-support.rs",
+        Caps2027 = "caps-2027.rs", ConnectionLimit = "connection-limit.rs", Eeg2027OptIn = "eeg2027-opt-in.rs", Eeg2027PostSupport = "eeg2027-post-support.rs",
         Eeg2027Roof = "eeg2027-roof.rs", GsMonth = "gs-month.rs", GsPlant = "gs-plant.rs",
         GsPremium = "gs-premium.rs", GsQuarterHour = "gs-quarter-hour.rs", GsValues = "gs-values.rs",
         GsWind = "gs-wind.rs", HomeRule = "home-rule.rs", HomeValue = "home-value.rs",
